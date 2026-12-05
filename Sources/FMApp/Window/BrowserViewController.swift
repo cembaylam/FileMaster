@@ -511,6 +511,11 @@ final class BrowserViewController: NSViewController {
         list.dirPath = s.path
         let message = s.error ?? (s.loaded && s.entries.isEmpty ? (filters[s.path] != nil ? "No matches" : "Empty") : nil)
         list.update(entries: s.entries, cursor: s.cursor, selected: selection[s.path] ?? [], message: message)
+        if list === browserView.currentList {
+            let q = filters[s.path]
+            let total = q == nil ? s.entries.count : (dirs.cachedView(s.path, options)?.count ?? s.entries.count)
+            browserView.setFilterHeader(query: q, shown: s.entries.count, total: total)
+        }
         let git = gitSnapshot.map { $0.marks(in: s.path) }
         list.setGit(git?.byName ?? [:], all: git?.all)
     }
@@ -685,7 +690,6 @@ final class BrowserViewController: NSViewController {
         let running = TaskCenter.shared.running
         if running > 0 { right.append("⟳ \(running) task\(running == 1 ? "" : "s")") }
         if let y = Self.yanked { right.append("\(y.paths.count) \(y.cut ? "cut" : "yanked")") }
-        if let f = filters[cwd] { right.append("filter: \(f)") }
         if let q = findQuery { right.append("find: \(q)") }
         let selected = selection.values.reduce(0) { $0 + $1.count }
         if selected > 0 { right.append("\(selected) selected") }

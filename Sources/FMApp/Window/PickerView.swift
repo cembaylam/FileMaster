@@ -229,6 +229,22 @@ final class PickerView: NSView, NSTextFieldDelegate {
     private var lastQuery = ""
 
     nonisolated static func filter(_ items: [PickerItem], _ query: String) -> [PickerItem] {
+        // File-name results (`s`): rank and highlight exactly like ⌘S Search Everywhere.
+        if let first = items.first, first.detailInline, first.matchText == nil {
+            let mq = Matcher.prepare(query)
+            if mq.isEmpty { return items }
+            var scored: [(Int, Int)] = []
+            for (i, item) in items.enumerated() {
+                let s = Array(item.title.utf8).withUnsafeBufferPointer { Matcher.score($0, mq) }
+                if let s { scored.append((s, i)) }
+            }
+            scored.sort { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
+            return scored.prefix(2000).map { _, i in
+                var item = items[i]
+                item.highlights = BrowserViewController.utf16Ranges(item.title, Matcher.positions(item.title, mq))
+                return item
+            }
+        }
         let q = Fuzzy.prepare(query)
         if q.isEmpty { return items }
         var scored: [(Int, Int)] = []

@@ -10,7 +10,7 @@ extension BrowserViewController {
         whichKeyTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
             guard let self, !Task.isCancelled, keys.isPending else { return }
-            browserView.showWhichKey(whichKeyEntries())
+            browserView.showWhichKey(whichKeyEntries(), prefix: pendingKeys)
         }
     }
 

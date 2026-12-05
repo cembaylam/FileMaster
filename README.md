@@ -70,7 +70,7 @@ The project is pure SwiftPM, with no `.xcodeproj`. Open `Package.swift` in Xcode
 | `Space` | open the viewer/player |
 | `Enter` / `o` | open with the default app |
 | `Tab`, `v`, `⌘A` | select, visual mode, select all |
-| `y` `x` `p` | copy, cut, paste |
+| `c` `x` `p` | copy, cut, paste |
 | `d` / `D` | move to Trash / delete permanently |
 | `n` / `r` | create (a trailing `/` makes a folder) / rename |
 | `/` `f` `s` `S` `z` | find, filter, name search, content search, jump |

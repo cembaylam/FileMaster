@@ -13,7 +13,7 @@ public struct SyntaxToken: Sendable, Equatable {
 
 public enum Language: String, Sendable, CaseIterable {
     case swift, c, cpp, objc, javascript, typescript, java, kotlin, go, rust, csharp, php, python, ruby
-    case shell, powershell, lua, sql, perl, dart, scala, zig, r, makefile, dockerfile
+    case shell, powershell, batch, lua, sql, perl, dart, scala, zig, r, makefile, dockerfile
     case html, xml, css, scss, json, yaml, toml, ini, markdown, diff
 }
 
@@ -31,6 +31,7 @@ public enum SyntaxHighlighter {
         case .toml, .ini: lexer.lines(0, end) { l, s, e in l.iniLine(s, e) }
         case .markdown: lexer.markdown(0, end)
         case .diff: lexer.lines(0, end) { l, s, e in l.diffLine(s, e) }
+        case .batch: lexer.lines(0, end) { l, s, e in l.batchLine(s, e) }
         default: lexer.code(0, end, CodeSpec.for(language))
         }
         return lexer.tokens
@@ -83,6 +84,7 @@ public enum SyntaxHighlighter {
         add(.ruby, "rb rake gemspec podspec")
         add(.shell, "sh bash zsh fish ksh command tool cmake env")
         add(.powershell, "ps1 psm1 psd1 ps1xml pssc")
+        add(.batch, "bat cmd btm")
         add(.lua, "lua")
         add(.sql, "sql")
         add(.perl, "pl pm")
@@ -833,6 +835,72 @@ struct Lexer {
             while k > i && isBlank(u[k - 1]) { k -= 1 }
             emit(i, k, .property)
             scalar(j + 1, e, comments: [C.hash, C.semi])
+        }
+    }
+
+    // MARK: Windows batch (.bat/.cmd)
+
+    static let batchKeywords: Set<String> = CodeSpec.words("if else for in do goto call exit not exist defined errorlevel equ neq lss leq gtr geq setlocal endlocal enabledelayedexpansion enableextensions disableextensions shift nul con")
+    static let batchCommands: Set<String> = CodeSpec.words("echo set cd chdir pushd popd copy xcopy robocopy move del erase ren rename mkdir md rmdir rd dir type start pause cls title color where findstr find choice timeout tasklist taskkill net reg sc powershell cmd attrib mklink path prompt ver vol sort more fc comp tree assoc ftype icacls takeown wmic")
+
+    /// One batch line: `REM`/`::` comments, `:labels`, case-insensitive keywords and commands, `"strings"`,
+    /// `%VAR%` `%1` `%%i` `%~dp0` and `!VAR!` variables. After `echo` the rest is text (variables still colored).
+    mutating func batchLine(_ s: Int, _ end: Int) {
+        var e = end
+        while e > s && u[e - 1] == 0x0D { e -= 1 } // CRLF files
+        var i = s
+        while i < e && isBlank(u[i]) { i += 1 }
+        if i < e && u[i] == 0x40 { i += 1 } // @
+        guard i < e else { return }
+        func lowerWord(_ a: Int, _ b: Int) -> String { String(decoding: u[a..<b], as: UTF16.self).lowercased() }
+        if starts(Array("::".utf16), i, e) { emit(i, e, .comment); return }
+        if i + 3 <= e, lowerWord(i, i + 3) == "rem", i + 3 == e || isBlank(u[i + 3]) { emit(i, e, .comment); return }
+        if u[i] == C.colon { emit(i, e, .tag); return }
+        var textOnly = false
+        while i < e {
+            let c = u[i]
+            if c == C.quote {
+                var j = i + 1
+                while j < e && u[j] != C.quote { j += 1 }
+                emit(i, min(j + 1, e), .string)
+                i = min(j + 1, e)
+            } else if c == 0x25 { // %
+                var j = i + 1
+                if j < e && u[j] == 0x25 { j += 1 } // %%i
+                if j < e && u[j] == 0x7E { // %~dp0, %~nx1: modifier letters, then the parameter digit
+                    j += 1
+                    while j < e && isIdentStart(u[j]) && u[j] < 0x80 { j += 1 }
+                    if j < e && isDigit(u[j]) { j += 1 }
+                } else if j < e && isDigit(u[j]) {
+                    j += 1
+                } else if j < e && u[i + 1] == 0x25 {
+                    j += 1 // %%i: one letter
+                } else {
+                    var k = j
+                    while k < e && u[k] != 0x25 && !isBlank(u[k]) { k += 1 }
+                    j = k < e && u[k] == 0x25 ? k + 1 : i + 1
+                }
+                if j > i + 1 { emit(i, j, .variable) }
+                i = max(j, i + 1)
+            } else if c == 0x21 { // !VAR!
+                var k = i + 1
+                while k < e && isIdent(u[k]) { k += 1 }
+                if k < e && u[k] == 0x21 && k > i + 1 { emit(i, k + 1, .variable); i = k + 1 } else { i += 1 }
+            } else if !textOnly && isIdentStart(c) {
+                var j = i
+                while j < e && (isIdent(u[j]) || u[j] == C.dot) { j += 1 }
+                let w = lowerWord(i, j)
+                if Self.batchKeywords.contains(w) { emit(i, j, .keyword) }
+                else if Self.batchCommands.contains(w) { emit(i, j, .type); if w == "echo" { textOnly = true } }
+                i = j
+            } else if !textOnly && isDigit(c) {
+                var j = i
+                while j < e && isDigit(u[j]) { j += 1 }
+                emit(i, j, .number)
+                i = j
+            } else {
+                i += 1
+            }
         }
     }
 

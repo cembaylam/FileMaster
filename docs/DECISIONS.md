@@ -307,3 +307,9 @@ published (one ~15 MB array copy, a few ms), and an open ⌘S picker re-runs its
 rebuild are re-applied to its result before it is published, so nothing is lost. The full rebuild now runs at launch
 and when ⌘S opens after 1 h, to repair anything FSEvents dropped. Cache format v2.
 
+## ADR-032 — `c` copies; path copies move to `C`
+*2026-12-05 · Accepted*
+
+Cem's choice: `c` = copy (yank) like Copy/Cut/Paste on `c`/`x`/`p`; `y` is unbound (removed at Cem's request). The yazi copy-path
+sequences moved from `c c`/`c d`/`c f`/`c n` to `C c`/`C d`/`C f`/`C n`. The bar shows `c Copy`, `x Cut`, `p Paste`.
+

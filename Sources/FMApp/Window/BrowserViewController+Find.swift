@@ -148,8 +148,7 @@ extension BrowserViewController {
         picker.present(fuzzy ? "Find in \(abbreviate(root))" : "Search names in \(abbreviate(root))",
                        placeholder: fuzzy ? "Fuzzy path" : "File name", items: [],
                        onClose: { [weak self] in self?.searchTask?.cancel() }) { [weak self] item in
-            guard let self else { return }
-            reveal(join(root, item.payload))
+            self?.reveal(item.payload)
         }
         picker.isLoading = true
         searchTask = Task {
@@ -163,11 +162,14 @@ extension BrowserViewController {
             for await batch in stream {
                 guard !Task.isCancelled, picker.isActive else { return }
                 picker.appendItems(batch.map { hit in
+                    // Same rows as ⌘S: name, folder (relative to here) inline, file-type icon, full path in the footer.
+                    // `s` ranks/highlights by name like ⌘S (matchText nil); `Z` matches the whole relative path.
                     let name = (hit.path as NSString).lastPathComponent
                     let parent = (hit.path as NSString).deletingLastPathComponent
                     return PickerItem(title: name, detail: parent.isEmpty ? "." : parent,
-                                      symbol: hit.isDirectory ? "folder" : "doc", payload: hit.path,
-                                      matchText: fuzzy ? hit.path : name)
+                                      symbol: hit.isDirectory ? "folder" : "doc", payload: join(root, hit.path),
+                                      matchText: fuzzy ? hit.path : nil, detailInline: true,
+                                      fileType: hit.isDirectory ? "/" : (name as NSString).pathExtension.lowercased())
                 })
             }
             picker.isLoading = false

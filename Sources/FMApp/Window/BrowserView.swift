@@ -11,6 +11,8 @@ final class BrowserView: NSView, NSMenuItemValidation {
     let preview = PreviewPaneView()
     let status = StatusBarView()
     let functionBar = FunctionBarView()
+    /// Shown over the middle column while a filter is active.
+    let filterHeader = FilterHeaderView()
     let viewer = ViewerView()
     let prompt = PromptView()
     let picker = PickerView()
@@ -27,8 +29,22 @@ final class BrowserView: NSView, NSMenuItemValidation {
         }
     }
 
+    /// Filter header state (nil hides it).
+    func setFilterHeader(query: String?, shown: Int, total: Int) {
+        let show = query?.isEmpty == false
+        filterHeader.query = query ?? ""
+        filterHeader.shown = shown
+        filterHeader.total = total
+        currentList.highlight = show ? query : nil
+        if filterHeader.isHidden == show {
+            filterHeader.isHidden = !show
+            needsLayout = true
+        }
+    }
+
     func setViewerOpen(_ open: Bool) {
         viewer.isHidden = !open
+        if open { filterHeader.isHidden = true } else if currentList.highlight != nil { filterHeader.isHidden = false }
         for v in [parentList, currentList, preview] as [NSView] { v.isHidden = open }
         updateFunctionBarVisibility()
         needsDisplay = true
@@ -61,9 +77,10 @@ final class BrowserView: NSView, NSMenuItemValidation {
            saved.allSatisfy({ $0 > 0 }) {
             ratio = saved.map { CGFloat($0) }
         }
-        for v in [parentList, currentList, preview, status, functionBar, viewer, whichKey, prompt, picker] as [NSView] { addSubview(v) }
+        for v in [parentList, currentList, filterHeader, preview, status, functionBar, viewer, whichKey, prompt, picker] as [NSView] { addSubview(v) }
         parentList.isActive = false
         viewer.isHidden = true
+        filterHeader.isHidden = true
         // Overlays hand keyboard focus back when they close.
         prompt.onEnd = { [weak self] in self?.restoreFocus() }
         picker.onEnd = { [weak self] in self?.restoreFocus() }
@@ -74,8 +91,8 @@ final class BrowserView: NSView, NSMenuItemValidation {
         window?.makeFirstResponder(self)
     }
 
-    func showWhichKey(_ entries: [(key: String, desc: String)]) {
-        whichKey.show(entries)
+    func showWhichKey(_ entries: [(key: String, desc: String)], prefix: String = "") {
+        whichKey.show(entries, prefix: prefix)
         needsLayout = true
     }
 
@@ -99,7 +116,7 @@ final class BrowserView: NSView, NSMenuItemValidation {
         picker.frame = NSRect(x: 0, y: sh, width: b.width, height: b.height - sh)
         if !whichKey.isHidden {
             let size = whichKey.preferredSize(maxWidth: b.width - 24)
-            whichKey.frame = NSRect(x: b.width - size.width - 12, y: sh + 8, width: size.width, height: size.height)
+            whichKey.frame = NSRect(x: b.width - size.width - 16, y: sh + 12, width: size.width, height: size.height)
         }
         let total = ratio.reduce(0, +)
         var x: CGFloat = 0
@@ -108,6 +125,13 @@ final class BrowserView: NSView, NSMenuItemValidation {
             let width = i == 2 ? b.width - x : w
             v.frame = NSRect(x: x, y: sh, width: width, height: h)
             x += w
+        }
+        // isFlipped = false here: the header sits at the top of the middle column, the list shrinks below it.
+        if !filterHeader.isHidden && !isViewerOpen {
+            let c = currentList.frame
+            let hh = FilterHeaderView.height
+            filterHeader.frame = NSRect(x: c.minX, y: c.maxY - hh, width: c.width, height: hh)
+            currentList.frame = NSRect(x: c.minX, y: c.minY, width: c.width, height: c.height - hh)
         }
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
@@ -187,7 +211,7 @@ final class BrowserView: NSView, NSMenuItemValidation {
         guard !isViewerOpen else { return }
         NSColor.separatorColor.setFill()
         for v in [currentList, preview] as [NSView] {
-            NSRect(x: v.frame.minX - 0.5, y: v.frame.minY, width: 1, height: v.frame.height).fill()
+            NSRect(x: v.frame.minX - 0.5, y: preview.frame.minY, width: 1, height: preview.frame.height).fill()
         }
     }
 

@@ -18,6 +18,8 @@ final class FileListView: NSView {
     var showsCursor = true { didSet { if showsCursor != oldValue { needsDisplay = true } } }
     var linemode: Linemode = .size { didSet { if linemode != oldValue { needsDisplay = true } } }
     var scrolloff = 5
+    /// Live filter query: its match in each name gets the search-gold background.
+    var highlight: String? { didSet { if highlight != oldValue { needsDisplay = true } } }
     /// Git status markers by entry name (M6); `gitAll` marks every entry (inside an untracked folder).
     private var gitMarks: [String: GitMark] = [:]
     private var gitAll: GitMark?
@@ -167,8 +169,20 @@ final class FileListView: NSView {
                 : e.kind == .symlink ? .systemTeal
                 : e.isExecutable ? .systemGreen
                 : .labelColor
-            ctx.setFillColor(nameColor.cgColor)
             let nameLine = text.line(e.name, font: .name, maxWidth: width - nameX - lmReserve - gitReserve - 10)
+            // Filter match: gold rounded background behind the matched substring (untruncated names only).
+            if let q = highlight, !q.isEmpty,
+               CTLineGetStringRange(nameLine).length == (e.name as NSString).length {
+                let r = (e.name as NSString).range(of: q, options: [.caseInsensitive, .diacriticInsensitive])
+                if r.location != NSNotFound {
+                    let x0 = CTLineGetOffsetForStringIndex(nameLine, r.location, nil)
+                    let x1 = CTLineGetOffsetForStringIndex(nameLine, r.location + r.length, nil)
+                    PickerListView.matchBackground.setFill()
+                    NSBezierPath(roundedRect: NSRect(x: nameX + x0 - 1, y: y + 3, width: x1 - x0 + 2, height: rh - 6),
+                                 xRadius: 3, yRadius: 3).fill()
+                }
+            }
+            ctx.setFillColor(nameColor.cgColor)
             ctx.textPosition = CGPoint(x: nameX, y: y + nameBaseline)
             CTLineDraw(nameLine, ctx)
 

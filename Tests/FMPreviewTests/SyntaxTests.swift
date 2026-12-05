@@ -30,6 +30,19 @@ import Testing
         #expect(spans(s, .powershell, .type).contains("Get"))
     }
 
+    @Test func batch() {
+        let s = "@echo off\r\nREM build it\r\n:: note\r\nSETLOCAL EnableDelayedExpansion\r\nset OUT=%~dp0out\r\nfor %%f in (*.txt) do call :copy \"%%f\" !OUT!\r\nIF ERRORLEVEL 1 goto :eof\r\n:copy\r\necho Copying %1 if done\r\n"
+        #expect(SyntaxHighlighter.detect(fileName: "Build.BAT", firstLine: nil) == .batch)
+        #expect(spans(s, .batch, .comment) == ["REM build it", ":: note"])
+        #expect(spans(s, .batch, .tag) == [":copy"])
+        #expect(spans(s, .batch, .variable) == ["%~dp0", "%%f", "!OUT!", "%1"]) // quoted ones stay string
+        #expect(spans(s, .batch, .keyword).contains("IF"))
+        #expect(spans(s, .batch, .keyword).contains("for"))
+        #expect(!spans(s, .batch, .keyword).contains("if")) // echo text stays plain
+        #expect(spans(s, .batch, .type).contains("echo"))
+        #expect(spans(s, .batch, .string) == ["\"%%f\""])
+    }
+
     @Test func xml() {
         let s = "<?xml version=\"1.0\"?>\r\n<!-- c -->\r\n<ns:root xmlns:ns=\"u\"><a b='1'/><![CDATA[x<y]]>&lt;</ns:root>"
         #expect(SyntaxHighlighter.detect(fileName: "Strings.resx", firstLine: nil) == .xml)

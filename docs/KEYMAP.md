@@ -38,7 +38,7 @@ These defaults mirror yazi's keymap (ADR-008). Arrow keys and standard ⌘ short
 |---|---|
 | `o` `Enter` | open with the default app (dirs: enter) |
 | `O` | open with… (interactive list of apps and plugin openers) |
-| `y` (`⌘C`) | yank (copy) |
+| `c` (`⌘C`) | copy (yank); path copies moved to `C c` `C d` `C f` `C n` (ADR-032) |
 | `x` (`⌘X`) | yank (cut) |
 | `p` (`⌘V`) | paste |
 | `P` | paste, overwriting |
@@ -49,7 +49,7 @@ These defaults mirror yazi's keymap (ADR-008). Arrow keys and standard ⌘ short
 | `r` (`F2`) | rename (cursor before the extension) |
 | `-` | symlink the yanked files here |
 | `.` (`⌘⇧.`) | toggle hidden files |
-| `cc` `cd` `cf` `cn` | copy path / dir path / filename / name without ext |
+| `Cc` `Cd` `Cf` `Cn` | copy path / dir path / filename / name without ext |
 | `w` | task list (background file operations) |
 | `⌘I` | info (size of folders computed in the background; Return copies a value) |
 | `;` `:` | *(reserved: shell, deferred per ADR-009)* |
@@ -119,8 +119,8 @@ Each cell is clickable. The keycaps show the easy yazi key; the F-keys are bound
 | `F2` | Rename | `r` |
 | `F3` | View (built-in viewer) | `Space` |
 | `F4` | Open with… | `O` |
-| `F5` | Copy (yank) | `y` |
-| `F6` | Move (cut) | `x` |
+| `F5` | Copy (yank) | `c` |
+| `F6` | Cut | `x` |
 | `F7` | New file/folder | `n` |
 | `F8` | Move to Trash | `d` |
 | `F9` | Paste | `p` |

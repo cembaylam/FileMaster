@@ -148,4 +148,6 @@ App icon: `scripts/make-icon.swift` (source of truth) → `Resources/AppIcon.icn
   chevron with a motion trail (gold middle line = the app's highlight color).
 - Session 3, later: rendered HTML previews in a shared WKWebView with page JS off (ADR-029).
 - Session 3, later: ⌘S index updates live via FSEvents (ADR-031); PowerShell highlighting.
+- Session 3, later: `c` copies (path copies on `C`, ADR-032); which-key popup restyled; `s` uses the ⌘S picker look/ranking;
+  batch-file highlighting; filter header over the middle column (cyan `f` chip, query, `n of m`, gold match highlights).
 
