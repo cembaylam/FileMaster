@@ -147,4 +147,5 @@ App icon: `scripts/make-icon.swift` (source of truth) → `Resources/AppIcon.icn
 - Session 3, later: new flat app icon (scripts/make-icon.swift): graphite→navy squircle, two-tone blue folder, white
   chevron with a motion trail (gold middle line = the app's highlight color).
 - Session 3, later: rendered HTML previews in a shared WKWebView with page JS off (ADR-029).
+- Session 3, later: ⌘S index updates live via FSEvents (ADR-031); PowerShell highlighting.
 

@@ -44,4 +44,38 @@ import Testing
         #expect(FileIndex.search(session, query: "docs/read").total == 1)
         #expect(FileIndex.search(session, query: "zzz/read").total == 0)
     }
+
+    @Test func liveUpdatesSeeNewAndDeletedFiles() async throws {
+        // realpath: FSEvents reports /private/var/... for the temp folder.
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("fm-live-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: tmp + "/docs", withIntermediateDirectories: true)
+        let root = String(cString: realpath(tmp, nil)) // /private/var/…, as FSEvents reports it
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        FileManager.default.createFile(atPath: root + "/docs/old-notes.txt", contents: Data())
+
+        let index = FileIndex()
+        index.rebuild(cacheURL: nil, roots: [root])
+        index.startWatching(roots: [root])
+        try await Task.sleep(for: .milliseconds(300))
+
+        func count(_ q: String) -> Int {
+            guard let s = index.snapshot else { return -1 }
+            return FileIndex.search(FileIndex.Session(snapshot: s), query: q).total
+        }
+        #expect(count("oldnotes") == 1)
+
+        FileManager.default.createFile(atPath: root + "/docs/brand-new-report.md", contents: Data())
+        try FileManager.default.createDirectory(atPath: root + "/fresh-folder/inner", withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: root + "/fresh-folder/inner/deep-file.swift", contents: Data())
+        try FileManager.default.removeItem(atPath: root + "/docs/old-notes.txt")
+
+        for _ in 0..<40 where count("brandnewreport") != 1 || count("deepfile") != 1 || count("oldnotes") != 0 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(count("brandnewreport") == 1)
+        #expect(count("freshfolder") == 1)
+        #expect(count("deepfile") == 1)
+        #expect(count("oldnotes") == 0)
+    }
 }
+

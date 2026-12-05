@@ -20,6 +20,16 @@ import Testing
         #expect(SyntaxHighlighter.detect(fileName: "notes.txt", firstLine: "hello") == nil)
     }
 
+    @Test func powershell() {
+        let s = "<# block\ncomment #>\nparam([string]$Path)\n# line\nIF ($Path) { Get-ChildItem -Path \"$Path\" }\n"
+        #expect(SyntaxHighlighter.detect(fileName: "Deploy.PS1", firstLine: nil) == .powershell)
+        #expect(spans(s, .powershell, .comment) == ["<# block\ncomment #>", "# line"])
+        #expect(spans(s, .powershell, .keyword).contains("param"))
+        #expect(spans(s, .powershell, .keyword).contains("IF")) // case-insensitive
+        #expect(spans(s, .powershell, .variable).contains("$Path"))
+        #expect(spans(s, .powershell, .type).contains("Get"))
+    }
+
     @Test func xml() {
         let s = "<?xml version=\"1.0\"?>\r\n<!-- c -->\r\n<ns:root xmlns:ns=\"u\"><a b='1'/><![CDATA[x<y]]>&lt;</ns:root>"
         #expect(SyntaxHighlighter.detect(fileName: "Strings.resx", firstLine: nil) == .xml)

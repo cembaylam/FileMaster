@@ -295,3 +295,15 @@ keeps working. Trade-off: JS-built pages (SPAs) show their static shell.
 Cem's choice: `h` = Help (shown on the function bar), `~`/`F1` stay as aliases. Deviation from yazi, where `h` is
 "parent directory": that now lives on `←`, `⌫` and `⌘↑` only (`H` is still history back).
 
+## ADR-031 — File index updates live from FSEvents
+*2026-12-05 · Accepted*
+
+ADR-025's index only refreshed on launch / when ⌘S opened after 10 min, so new files were invisible. Now an FSEvents
+stream (file-level events) watches the index roots. Events are coalesced for 0.3 s on a serial utility queue; only
+changed folders that the index already descends into (flag bit3) are re-listed (a path→index map is built lazily per
+snapshot and extended incrementally). New names are appended (new folders walked with the same rules as the full
+build), vanished ones get a "deleted" flag (bit2) that also propagates to their subtree; a new immutable snapshot is
+published (one ~15 MB array copy, a few ms), and an open ⌘S picker re-runs its query. Folders changing during a full
+rebuild are re-applied to its result before it is published, so nothing is lost. The full rebuild now runs at launch
+and when ⌘S opens after 1 h, to repair anything FSEvents dropped. Cache format v2.
+

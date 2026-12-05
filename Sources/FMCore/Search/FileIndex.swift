@@ -14,7 +14,7 @@ public final class FileIndex: @unchecked Sendable {
         let nameLen: [UInt16]
         let parent: [Int32]
         let masks: [UInt64]
-        let flags: [UInt8] // bit0 directory, bit1 root (not searchable)
+        let flags: [UInt8] // bit0 directory, bit1 root (not searchable), bit2 deleted (live update), bit3 contents indexed
         let depth: [UInt8]
         public let builtAt: Date
         public var count: Int { nameStart.count }
@@ -68,18 +68,20 @@ public final class FileIndex: @unchecked Sendable {
 
     // MARK: Building
 
-    /// Load the disk cache (if any) synchronously-fast, then rebuild in the background.
+    /// Load the disk cache (if any) fast, start watching for changes, then rebuild in the background.
     public func start(cacheURL: URL) {
         DispatchQueue.global(qos: .utility).async {
             if self.snapshot == nil, let s = Self.load(cacheURL) {
                 self.publish(s)
             }
+            self.startWatching()
             self.rebuild(cacheURL: cacheURL)
         }
     }
 
-    /// Rebuild if older than `maxAge` (called when the search opens).
-    public func refreshIfStale(cacheURL: URL, maxAge: TimeInterval = 600) {
+    /// Full rebuild if older than `maxAge` (called when the search opens). Live updates keep it current in between;
+    /// this only repairs anything FSEvents missed.
+    public func refreshIfStale(cacheURL: URL, maxAge: TimeInterval = 3600) {
         guard let s = snapshot else { return }
         if Date().timeIntervalSince(s.builtAt) > maxAge {
             DispatchQueue.global(qos: .utility).async { self.rebuild(cacheURL: cacheURL) }
@@ -93,10 +95,17 @@ public final class FileIndex: @unchecked Sendable {
             return true
         }
         guard begin else { return }
-        let s = Self.build(roots: roots)
-        lock.withLock { building = false }
-        publish(s)
-        if let cacheURL { Self.save(s, to: cacheURL) }
+        updateQueue.sync { changedDuringBuild = [] }
+        let built = Self.build(roots: roots)
+        // Folders that changed while we were walking may be missing from `built`: re-apply them, then publish.
+        updateQueue.sync {
+            let changed = changedDuringBuild
+            changedDuringBuild = []
+            lock.withLock { building = false }
+            dirMap = nil
+            publish(changed.isEmpty ? built : (apply(changed, to: built) ?? built))
+        }
+        if let cacheURL { Self.save(built, to: cacheURL) }
     }
 
     private func publish(_ s: Snapshot) {
@@ -104,7 +113,8 @@ public final class FileIndex: @unchecked Sendable {
         NotificationCenter.default.post(name: Self.didUpdate, object: nil)
     }
 
-    public static func build(roots: [String]) -> Snapshot {
+    /// Growable copy of a snapshot's arrays; the walk shared by the full build and live updates.
+    struct Builder {
         var names: [UInt8] = []
         var nameStart: [UInt32] = []
         var nameLen: [UInt16] = []
@@ -112,64 +122,199 @@ public final class FileIndex: @unchecked Sendable {
         var masks: [UInt64] = []
         var flags: [UInt8] = []
         var depth: [UInt8] = []
-        names.reserveCapacity(8 << 20)
+        var builtAt = Date()
 
-        func add(_ name: String, parent p: Int, dir: Bool, root: Bool, d: Int) {
+        init() { names.reserveCapacity(8 << 20) }
+
+        init(_ s: Snapshot) {
+            names = s.names; nameStart = s.nameStart; nameLen = s.nameLen; parent = s.parent
+            masks = s.masks; flags = s.flags; depth = s.depth; builtAt = s.builtAt
+        }
+
+        var count: Int { nameStart.count }
+
+        mutating func add(_ name: String, parent p: Int, dir: Bool, root: Bool, d: Int) {
             let bytes = Array(name.utf8.prefix(Int(UInt16.max)))
             nameStart.append(UInt32(names.count))
             nameLen.append(UInt16(bytes.count))
             names.append(contentsOf: bytes)
             parent.append(Int32(p))
             masks.append(Matcher.mask(bytes))
-            flags.append((dir ? 1 : 0) | (root ? 2 : 0))
+            flags.append((dir ? 1 : 0) | (root ? 2 | 8 : 0))
             depth.append(UInt8(min(d, 255)))
         }
 
-        // Breadth-first, one level at a time; each level's directories are listed in parallel.
+        /// Breadth-first from `level` (already-added folders), one level at a time, each level listed in parallel.
+        /// Calls `onDir` for every folder added (so live updates can register them).
+        mutating func walk(_ start: [(index: Int, path: String)], onDir: (String, Int) -> Void = { _, _ in }) {
+            var level = start
+            while !level.isEmpty {
+                let dirs = level
+                var listed = [[FileEntry]?](repeating: nil, count: dirs.count)
+                listed.withUnsafeMutableBufferPointer { out in
+                    let base = out.baseAddress!
+                    DispatchQueue.concurrentPerform(iterations: dirs.count) { k in
+                        (base + k).initialize(to: try? DirLister.list(dirs[k].path))
+                    }
+                }
+                var next: [(index: Int, path: String)] = []
+                for (k, entries) in listed.enumerated() {
+                    guard let entries else { continue }
+                    let (pi, ppath) = dirs[k]
+                    let d = Int(depth[pi]) + 1
+                    for e in entries where !FileIndex.skipNames.contains(e.name) {
+                        add(e.name, parent: pi, dir: e.isDirectoryLike, root: false, d: d)
+                        let child = ppath == "/" ? "/" + e.name : ppath + "/" + e.name
+                        if FileIndex.descends(e, path: child) {
+                            flags[count - 1] |= 8
+                            next.append((count - 1, child))
+                            onDir(child, count - 1)
+                        }
+                    }
+                }
+                level = next
+            }
+        }
+
+        func snapshot() -> Snapshot {
+            Snapshot(names: names, nameStart: nameStart, nameLen: nameLen, parent: parent, masks: masks,
+                     flags: flags, depth: depth, builtAt: builtAt)
+        }
+    }
+
+    static let skipPaths: Set<String> = [NSHomeDirectory() + "/Library", NSHomeDirectory() + "/.Trash"]
+
+    /// Is `e` (at `path`) a folder whose contents are indexed?
+    static func descends(_ e: FileEntry, path: String) -> Bool {
+        e.kind == .directory && !Walker.packageExtensions.contains(e.extensionLowercased)
+            && (!e.isHidden || hiddenAllow.contains(e.name)) && !skipPaths.contains(path)
+    }
+
+    public static func build(roots: [String]) -> Snapshot {
+        var b = Builder()
         var level: [(index: Int, path: String)] = []
         for r in roots where FileManager.default.fileExists(atPath: r) {
-            add(r, parent: -1, dir: true, root: true, d: 0)
-            level.append((nameStart.count - 1, r))
+            b.add(r, parent: -1, dir: true, root: true, d: 0)
+            level.append((b.count - 1, r))
         }
-        let home = NSHomeDirectory()
-        let skipPaths: Set<String> = [home + "/Library", home + "/.Trash"]
-        var d = 1
-        while !level.isEmpty {
-            let dirs = level
-            var listed = [[FileEntry]?](repeating: nil, count: dirs.count)
-            listed.withUnsafeMutableBufferPointer { out in
-                let base = out.baseAddress!
-                DispatchQueue.concurrentPerform(iterations: dirs.count) { k in
-                    (base + k).initialize(to: try? DirLister.list(dirs[k].path))
+        b.walk(level)
+        return b.snapshot()
+    }
+
+    // MARK: Live updates (FSEvents)
+
+    /// Serializes live updates and the hand-over at the end of a rebuild.
+    private let updateQueue = DispatchQueue(label: "fm.fileIndex.update", qos: .utility)
+    // The rest is touched only on `updateQueue`.
+    private var watcher: FSWatcher?
+    private var pending = Set<String>()
+    private var flushScheduled = false
+    private var changedDuringBuild = Set<String>()
+    /// Indexed folder path → entry index, for the current snapshot (built lazily, extended by `apply`).
+    private var dirMap: [String: Int32]?
+    private var dirMapOwner: ObjectIdentifier?
+
+    func startWatching(roots: [String] = FileIndex.defaultRoots) {
+        let w = FSWatcher { [weak self] paths in self?.enqueue(paths) }
+        w.watch(roots)
+        updateQueue.async { self.watcher = w }
+    }
+
+    private func enqueue(_ paths: Set<String>) {
+        updateQueue.async { [self] in
+            pending.formUnion(paths)
+            guard !flushScheduled else { return }
+            flushScheduled = true
+            // Coalesce bursts (copies, git checkouts, builds) into one update.
+            updateQueue.asyncAfter(deadline: .now() + 0.3) { [self] in flush() }
+        }
+    }
+
+    private func flush() {
+        flushScheduled = false
+        let changed = pending
+        pending = []
+        if isBuilding { changedDuringBuild.formUnion(changed) }
+        guard let s = snapshot, let updated = apply(changed, to: s) else { return }
+        publish(updated)
+    }
+
+    /// Re-list the changed folders the index knows, append what's new (walking new folders), mark what's gone.
+    /// Returns nil when nothing changed. Runs on `updateQueue`.
+    private func apply(_ changed: Set<String>, to s: Snapshot) -> Snapshot? {
+        var map = dirMap(for: s)
+        // Parents first, so a new folder is walked once from its parent and then skipped as its own event.
+        let dirs = changed.compactMap { p -> (String, Int)? in map[p].map { (p, Int($0)) } }.sorted { $0.0.count < $1.0.count }
+        guard !dirs.isEmpty else { return nil }
+        var b = Builder(s)
+        var walked = Set<String>()
+        var removedDir = false
+        var dirty = false
+        // Children of each changed folder (one pass over the parent array).
+        let wanted = Set(dirs.map { Int32($0.1) })
+        var children: [Int32: [String: Int]] = [:]
+        for i in 0..<s.count where wanted.contains(s.parent[i]) && s.flags[i] & 4 == 0 {
+            children[s.parent[i], default: [:]][s.name(i)] = i
+        }
+        for (path, idx) in dirs where !walked.contains(path) {
+            guard let entries = try? DirLister.list(path) else { continue }
+            var existing = children[Int32(idx)] ?? [:]
+            var newDirs: [(index: Int, path: String)] = []
+            for e in entries where !Self.skipNames.contains(e.name) {
+                if existing.removeValue(forKey: e.name) != nil { continue }
+                b.add(e.name, parent: idx, dir: e.isDirectoryLike, root: false, d: Int(b.depth[idx]) + 1)
+                dirty = true
+                let child = path == "/" ? "/" + e.name : path + "/" + e.name
+                if Self.descends(e, path: child) {
+                    b.flags[b.count - 1] |= 8
+                    newDirs.append((b.count - 1, child))
+                    map[child] = Int32(b.count - 1)
+                    walked.insert(child)
                 }
             }
-            var next: [(Int, String)] = []
-            for (k, entries) in listed.enumerated() {
-                guard let entries else { continue }
-                let (pi, ppath) = dirs[k]
-                for e in entries {
-                    if skipNames.contains(e.name) { continue }
-                    let hidden = e.isHidden
-                    let isDir = e.kind == .directory
-                    add(e.name, parent: pi, dir: isDir || e.isDirectoryLike, root: false, d: d)
-                    guard isDir, !Walker.packageExtensions.contains(e.extensionLowercased) else { continue }
-                    if hidden && !hiddenAllow.contains(e.name) { continue }
-                    let child = ppath == "/" ? "/" + e.name : ppath + "/" + e.name
-                    if skipPaths.contains(child) { continue }
-                    next.append((nameStart.count - 1, child))
-                }
+            b.walk(newDirs) { p, i in map[p] = Int32(i); walked.insert(p) }
+            for (_, i) in existing { // gone
+                b.flags[i] |= 4
+                if b.flags[i] & 1 != 0 { removedDir = true }
+                dirty = true
             }
-            level = next
-            d += 1
         }
-        return Snapshot(names: names, nameStart: nameStart, nameLen: nameLen, parent: parent, masks: masks,
-                        flags: flags, depth: depth, builtAt: Date())
+        guard dirty else { return nil }
+        if removedDir { // a deleted folder takes its whole subtree with it (parents precede children)
+            for i in 0..<b.count where b.flags[i] & 4 == 0 {
+                let p = Int(b.parent[i])
+                if p >= 0, b.flags[p] & 4 != 0 { b.flags[i] |= 4 }
+            }
+            map = map.filter { b.flags[Int($0.value)] & 4 == 0 }
+        }
+        let out = b.snapshot()
+        dirMap = map
+        dirMapOwner = ObjectIdentifier(out)
+        return out
+    }
+
+    private func dirMap(for s: Snapshot) -> [String: Int32] {
+        if let m = dirMap, dirMapOwner == ObjectIdentifier(s) { return m }
+        var m: [String: Int32] = [:]
+        m.reserveCapacity(s.count / 6)
+        // Folder paths built top-down from the parent's path (parents precede children).
+        var paths = [String?](repeating: nil, count: s.count)
+        for i in 0..<s.count where s.flags[i] & 8 != 0 && s.flags[i] & 4 == 0 {
+            let p = Int(s.parent[i])
+            let path: String
+            if p < 0 { path = s.name(i) } else if let pp = paths[p] { path = pp == "/" ? "/" + s.name(i) : pp + "/" + s.name(i) } else { continue }
+            paths[i] = path
+            m[path] = Int32(i)
+        }
+        dirMap = m
+        dirMapOwner = ObjectIdentifier(s)
+        return m
     }
 
     // MARK: Disk cache (raw arrays; ~15 MB for 500k entries, loads in tens of ms)
 
     private static let magic: UInt32 = 0x464D_4958 // "FMIX"
-    private static let version: UInt32 = 1
+    private static let version: UInt32 = 2 // 2: flag bit3 (contents indexed)
 
     static func save(_ s: Snapshot, to url: URL) {
         var data = Data()
@@ -294,7 +439,7 @@ public final class FileIndex: @unchecked Sendable {
                         let lo = c * chunk, hi = min(total, lo + chunk)
                         for k in lo..<hi {
                             let i = source.map { Int($0[k]) } ?? k
-                            if masks[i] & qmask != qmask || flags[i] & 2 != 0 { continue }
+                            if masks[i] & qmask != qmask || flags[i] & 6 != 0 { continue }
                             let st = Int(starts[i])
                             let name = UnsafeBufferPointer(rebasing: names[st..<st + Int(lens[i])])
                             guard var score = Matcher.score(name, q) else { continue }

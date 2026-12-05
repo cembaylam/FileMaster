@@ -13,7 +13,7 @@ public struct SyntaxToken: Sendable, Equatable {
 
 public enum Language: String, Sendable, CaseIterable {
     case swift, c, cpp, objc, javascript, typescript, java, kotlin, go, rust, csharp, php, python, ruby
-    case shell, lua, sql, perl, dart, scala, zig, r, makefile, dockerfile
+    case shell, powershell, lua, sql, perl, dart, scala, zig, r, makefile, dockerfile
     case html, xml, css, scss, json, yaml, toml, ini, markdown, diff
 }
 
@@ -82,6 +82,7 @@ public enum SyntaxHighlighter {
         add(.python, "py pyw pyi")
         add(.ruby, "rb rake gemspec podspec")
         add(.shell, "sh bash zsh fish ksh command tool cmake env")
+        add(.powershell, "ps1 psm1 psd1 ps1xml pssc")
         add(.lua, "lua")
         add(.sql, "sql")
         add(.perl, "pl pm")
@@ -276,6 +277,20 @@ struct CodeSpec {
         case .dockerfile:
             var s = shellSpec
             s.keywords.formUnion(words("FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL AS MAINTAINER"))
+            return s
+        case .powershell:
+            // `#` and `<# … #>` comments, `$variables`, case-insensitive keywords, Verb-Noun cmdlets (verbs and
+            // capitalized nouns colored as types), here-strings via multiline quotes.
+            var s = hashCommented("begin break catch class continue data define do dynamicparam else elseif end enum exit filter finally for foreach from function hidden if in param process return static switch throw trap try until using var while workflow parallel sequence inlinescript configuration")
+            s.block = (Array("<#".utf16), Array("#>".utf16))
+            s.caseInsensitive = true
+            s.quotes = [C.quote, C.apos]
+            s.multilineQuotes = [C.quote, C.apos]
+            s.variablePrefixes = [C.dollar]
+            s.types = words("get set new remove add write read invoke start stop restart test import export select where sort out convertto convertfrom join split copy move rename clear format measure group compare enable disable register unregister update install uninstall find save resolve wait push pop")
+            s.capitalizedTypes = true
+            s.constants = words("true false null")
+            s.decorators = false
             return s
         case .lua:
             var s = CodeSpec()
