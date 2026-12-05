@@ -8,7 +8,7 @@ These defaults mirror yazi's keymap (ADR-008). Arrow keys and standard ⌘ short
 | Keys | Action |
 |---|---|
 | `k` `↑` / `j` `↓` | cursor up / down |
-| `h` `←` | go to parent |
+| `←` (`⌫`, `⌘↑`) | go to parent (`h` is Help, ADR-030) |
 | `l` `→` | enter dir (files: nothing; use `Space` to preview, `Enter`/`o` to open) |
 | `gg` / `G` | top / bottom |
 | `⌃u` / `⌃d` | half page up / down |
@@ -45,7 +45,7 @@ These defaults mirror yazi's keymap (ADR-008). Arrow keys and standard ⌘ short
 | `Y` / `X` | cancel yank |
 | `d` (`⌘⌫`) | move to Trash |
 | `D` (`⌘⌥⌫`) | delete permanently (confirm) |
-| `a` (`⌘⇧N`) | create file; name ending in `/` creates a directory |
+| `n` / `a` (`⌘⇧N`) | create file; name ending in `/` creates a directory |
 | `r` (`F2`) | rename (cursor before the extension) |
 | `-` | symlink the yanked files here |
 | `.` (`⌘⇧.`) | toggle hidden files |
@@ -59,7 +59,7 @@ These defaults mirror yazi's keymap (ADR-008). Arrow keys and standard ⌘ short
 | Keys | Action |
 |---|---|
 | `/` `?` | find next / previous (incremental) |
-| `n` / `N` | next / previous match |
+| `⌃N` / `N` | next / previous match (`n` is New, see ADR-022) |
 | `f` | filter the current dir (live) |
 | `s` (`⌘F`) | recursive name search (parallel walker, fd-like) |
 | `S` | content search (ripgrep if present, else built-in) |
@@ -86,7 +86,7 @@ Linemode: `ms` size · `mp` permissions · `mb` btime · `mm` mtime · `mo` owne
 
 ## App
 
-`~` / `F1` help (searchable keymap) · `q` quit (confirms if tasks are running) · `⌘,` settings · `⌘I` info panel.
+`h` / `~` / `F1` help (searchable keymap) · `q` quit (confirms if tasks are running) · `⌘,` settings · `⌘I` info panel.
 
 ## keymap.toml format
 
@@ -107,3 +107,32 @@ on  = "<S-Right>"
 run = "seek 60"
 ```
 Key syntax: `<C-x>` ctrl, `<S-x>` shift, `<A-x>` option, `<D-x>` command, `<Space>`, `<Enter>`, `<Esc>`, `<Up>`…
+
+## Function bar (F-keys)
+
+A Far-style command bar sits above the status line (View ▸ Show Function Bar toggles it; hidden while the viewer is open).
+Each cell is clickable. The keycaps show the easy yazi key; the F-keys are bound as aliases (shown in the tooltip):
+
+| Key | Command | yazi key |
+|---|---|---|
+| `F1` | Help | `h` |
+| `F2` | Rename | `r` |
+| `F3` | View (built-in viewer) | `Space` |
+| `F4` | Open with… | `O` |
+| `F5` | Copy (yank) | `y` |
+| `F6` | Move (cut) | `x` |
+| `F7` | New file/folder | `n` |
+| `F8` | Move to Trash | `d` |
+| `F9` | Paste | `p` |
+| `F10` | Search names (current folder) | `s` |
+| – | Filter | `f` |
+| – | Global Search (⌘S) | `⌘S` |
+
+On a laptop keyboard, press `fn` with the F-key (or enable "Use F1, F2, etc. keys as standard function keys").
+
+## Global search
+
+`⌘S` (Edit ▸ Search Everywhere…, command `search global`): Rider-style file search over an in-memory index of your
+home folder, cloud drives (OneDrive/Google Drive/iCloud) and Applications (ADR-025). Narrows as you type (1–5 ms per key), ranks exact > prefix > substring >
+camel humps (`fbv` → FunctionBarView) > fuzzy, and highlights the matched characters. `folder/name` filters by folders
+(`fm/docs/ro`). Return reveals the item in its folder.

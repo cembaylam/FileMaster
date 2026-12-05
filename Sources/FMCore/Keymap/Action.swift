@@ -28,6 +28,8 @@ public enum Action: Hashable, Sendable {
     case cdPrompt
     case find(previous: Bool), findNext(previous: Bool), filter
     case search(content: Bool)
+    /// Spotlight file-name search over the whole Mac (`search global`, ⌘S).
+    case searchGlobal
     case jump(fuzzy: Bool)
     case markSet(Character), markJump(Character), markList
     case tabNew, tabSwitch(Int), tabStep(Int), tabSwap(Int), tabClose
@@ -79,7 +81,7 @@ public enum Action: Hashable, Sendable {
         case "find": self = .find(previous: arg == "--previous")
         case "find_arrow": self = .findNext(previous: arg == "--previous")
         case "filter": self = .filter
-        case "search": self = .search(content: arg == "rg" || arg == "content")
+        case "search": self = arg == "global" ? .searchGlobal : .search(content: arg == "rg" || arg == "content")
         case "jump": self = .jump(fuzzy: arg == "fzf")
         case "mark":
             if arg == "--list" { self = .markList; return }

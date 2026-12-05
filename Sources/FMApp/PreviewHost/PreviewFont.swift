@@ -12,6 +12,8 @@ enum PreviewFont {
         let s = UserDefaults.standard.double(forKey: key)
         return s > 0 ? clamp(s) : defaultSize
     }()
+    /// Body size for rendered Markdown: prose reads better a point above the code size.
+    static var richSize: CGFloat { size + 1 }
     private(set) static var regular = make(.regular)
     private(set) static var semibold = make(.semibold)
 

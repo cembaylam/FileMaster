@@ -131,3 +131,20 @@ App icon: `scripts/make-icon.swift` (source of truth) → `Resources/AppIcon.icn
   The debug ScriptDriver waits for a key window (it can't take keys while another instance is active). For agent tests, run the
   debug binary next to the user's app and screenshot by PID (scratch `widpid` helper) instead of `pkill`ing their app.
 - Session 2, later: renamed to FileMaster (ADR-021). Installed at /Applications/FileMaster.app; DMG at dist/FileMaster-0.1.0.dmg.
+- Session 3: Far-style function bar (`Window/FunctionBarView.swift`) above the status line: F1–F10 clickable cells, F3–F10 bound
+  in DefaultKeymap, toggle in View ▸ Show Function Bar (`fm.showFunctionBar`). Debug `FM_SCRIPT` gained `snap:/path.png`
+  (renders the window in-process, no Screen Recording permission needed).
+- Session 3, later: bigger status/function bar and prompt (prompt uses Fira Code); function bar shows easy keys with colored
+  keycaps; `n` = New (next match → ⌃N, ADR-022); rendered Markdown preview (ADR-023); ⌘S Rider-style Search Everywhere over an in-memory file index (ADR-025, `fm-bench --index`);
+  toolbar back/forward buttons removed.
+- Session 3, later: previews made O(visible) and off-main (ADR-026): CodeTextView/RichTextView on ScrollingCanvas,
+  detached utility loads with key-repeat coalescing, Fira Code pre-warm. Big JSON hover 75 ms → <5 ms main-thread.
+- Session 3, later: player HUD (ADR-027): bottom-center controls shown on any player key / mouse move.
+- Session 3, later: viewer arrows scroll documents / pan images, office docs in QLPreviewView (ADR-028).
+- Session 3, later: picker restyled like Rider Search Everywhere (gold match backgrounds, muted-blue selection, inline
+  folder path, file-type icons, magnifier, path footer). Debug `FM_SCRIPT` gained `action:<command>` (⌘-keys need the
+  app active) and real ANSI key codes.
+- Session 3, later: new flat app icon (scripts/make-icon.swift): graphite→navy squircle, two-tone blue folder, white
+  chevron with a motion trail (gold middle line = the app's highlight color).
+- Session 3, later: rendered HTML previews in a shared WKWebView with page JS off (ADR-029).
+

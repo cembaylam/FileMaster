@@ -1,5 +1,6 @@
 import AppKit
 import FMCore
+import UniformTypeIdentifiers
 
 /// One row in a picker. `payload` is whatever the caller needs back (a path, a binding index, …).
 struct PickerItem: Sendable {
@@ -12,6 +13,12 @@ struct PickerItem: Sendable {
     var payload = ""
     /// Text matched against the query; defaults to `title`.
     var matchText: String?
+    /// UTF-16 ranges of `title` drawn highlighted (matched characters).
+    var highlights: [NSRange] = []
+    /// Show `detail` right after the title (file results: name, then its folder) instead of right-aligned.
+    var detailInline = false
+    /// File-type icon: a lowercased extension, "" for a plain file, "/" for a folder (cached per type).
+    var fileType: String?
 }
 
 /// Command-palette style overlay (open with, help, bookmarks, search results, jump, tasks, info).
@@ -23,6 +30,11 @@ final class PickerView: NSView, NSTextFieldDelegate {
     private let titleLabel = NSTextField(labelWithString: "")
     private let countLabel = NSTextField(labelWithString: "")
     let field = NSTextField()
+    private let searchIcon = NSImageView()
+    private let fieldLine = NSBox()
+    /// Rider-style status line: full path of the selected file result.
+    private let footer = NSTextField(labelWithString: "")
+    private let footerLine = NSBox()
     private let list = PickerListView()
 
     private var items: [PickerItem] = []
@@ -66,9 +78,18 @@ final class PickerView: NSView, NSTextFieldDelegate {
         field.delegate = self
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
+        searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular))
+        searchIcon.contentTintColor = .secondaryLabelColor
+        for b in [fieldLine, footerLine] { b.boxType = .separator }
+        footer.font = .systemFont(ofSize: 12)
+        footer.textColor = .secondaryLabelColor
+        footer.lineBreakMode = .byTruncatingMiddle
+        footer.isHidden = true
+        list.onSelect = { [weak self] item in self?.updateFooter(item) }
         list.onClick = { [weak self] i in self?.list.select(i) }
         list.onDoubleClick = { [weak self] i in self?.list.select(i); self?.pick() }
-        for v in [titleLabel, countLabel, field, list] as [NSView] { panel.addSubview(v) }
+        for v in [titleLabel, countLabel, searchIcon, field, fieldLine, list, footerLine, footer] as [NSView] { panel.addSubview(v) }
         addSubview(panel)
     }
 
@@ -87,15 +108,21 @@ final class PickerView: NSView, NSTextFieldDelegate {
         super.layout()
         let w = min(720, bounds.width - 48)
         let rows = CGFloat(min(14, max(list.count, 6)))
-        let h = 72 + rows * PickerListView.rowHeight + 8
+        let footerH: CGFloat = footer.isHidden ? 0 : 28
+        let h = 72 + rows * PickerListView.rowHeight + 8 + footerH
         panel.frame = NSRect(x: (bounds.width - w) / 2, y: min(80, bounds.height * 0.1), width: w,
                              height: min(h, bounds.height - 40))
         let pw = panel.bounds.width, ph = panel.bounds.height
         // panel isn't flipped: y grows upwards.
         titleLabel.frame = NSRect(x: 16, y: ph - 26, width: pw * 0.6, height: 16)
         countLabel.frame = NSRect(x: pw * 0.6, y: ph - 26, width: pw * 0.4 - 16, height: 16)
-        field.frame = NSRect(x: 14, y: ph - 58, width: pw - 28, height: 24)
-        list.frame = NSRect(x: 6, y: 6, width: pw - 12, height: ph - 72)
+        searchIcon.frame = NSRect(x: 14, y: ph - 56, width: 20, height: 20)
+        field.frame = NSRect(x: 40, y: ph - 58, width: pw - 54, height: 24)
+        fieldLine.frame = NSRect(x: 0, y: ph - 66, width: pw, height: 1)
+        footer.frame = NSRect(x: 16, y: 6, width: pw - 32, height: 16)
+        footerLine.frame = NSRect(x: 0, y: footerH, width: pw, height: 1)
+        footerLine.isHidden = footer.isHidden
+        list.frame = NSRect(x: 6, y: 6 + footerH, width: pw - 12, height: ph - 72 - footerH)
     }
 
     func present(_ title: String, placeholder: String = "Type to filter", items: [PickerItem], query: String = "",
@@ -108,6 +135,7 @@ final class PickerView: NSView, NSTextFieldDelegate {
         self.onQuery = onQuery
         self.onClose = onClose
         self.items = items
+        totalOverride = nil
         isLoading = false
         isHidden = false
         refilter()
@@ -116,10 +144,14 @@ final class PickerView: NSView, NSTextFieldDelegate {
     }
 
     /// Replace (streaming searches) or extend the items; keeps the query and re-filters.
-    func setItems(_ items: [PickerItem]) {
+    func setItems(_ items: [PickerItem], total: Int? = nil) {
         self.items = items
+        self.totalOverride = total
         refilter()
     }
+
+    /// Caller-driven results: total matches when only the top rows are shown.
+    private var totalOverride: Int?
 
     func appendItems(_ more: [PickerItem]) {
         items.append(contentsOf: more)
@@ -147,6 +179,17 @@ final class PickerView: NSView, NSTextFieldDelegate {
         closed?()
     }
 
+    /// Footer shows the selected file result's full path (results whose payload is an absolute path).
+    private func updateFooter(_ item: PickerItem?) {
+        let path = item?.payload ?? ""
+        let show = path.hasPrefix("/") && item?.detailInline == true
+        footer.stringValue = show ? (path as NSString).abbreviatingWithTildeInPath : ""
+        if footer.isHidden == show {
+            footer.isHidden = !show
+            needsLayout = true
+        }
+    }
+
     private func pick() {
         guard let item = list.selectedItem, let pick = onPick else { return }
         close()
@@ -154,7 +197,7 @@ final class PickerView: NSView, NSTextFieldDelegate {
     }
 
     private func updateCount() {
-        countLabel.stringValue = (isLoading ? "searching…  " : "") + (items.isEmpty && !isLoading ? "" : "\(list.count)/\(items.count)")
+        countLabel.stringValue = (isLoading ? "searching…  " : "") + (items.isEmpty && !isLoading ? "" : "\(list.count)/\((totalOverride ?? items.count).formatted())")
     }
 
     private func refilter() {
@@ -240,8 +283,11 @@ final class PickerListView: NSView {
     private var iconCache: [String: NSImage] = [:]
     var onClick: ((Int) -> Void)?
     var onDoubleClick: ((Int) -> Void)?
+    var onSelect: ((PickerItem?) -> Void)?
 
     override var isFlipped: Bool { true }
+    /// macOS 14+ doesn't clip by default: the half-visible last row would paint over the footer.
+    override var clipsToBounds: Bool { get { true } set {} }
     var count: Int { rows.count }
     var visibleRows: Int { max(1, Int(bounds.height / Self.rowHeight)) }
     var selectedItem: PickerItem? { rows.indices.contains(selected) ? rows[selected] : nil }
@@ -252,6 +298,7 @@ final class PickerListView: NSView {
         selected = min(selected, max(0, rows.count - 1))
         clampOffset()
         needsDisplay = true
+        onSelect?(selectedItem)
     }
 
     func select(_ i: Int) {
@@ -259,6 +306,7 @@ final class PickerListView: NSView {
         selected = min(max(0, i), rows.count - 1)
         clampOffset()
         needsDisplay = true
+        onSelect?(selectedItem)
     }
 
     func move(_ d: Int) { select(selected + d) }
@@ -294,16 +342,17 @@ final class PickerListView: NSView {
             ])
             return
         }
-        let titleFont = NSFont.systemFont(ofSize: 13)
-        let detailFont = NSFont.systemFont(ofSize: 11)
+        let titleAttrs: [NSAttributedString.Key: Any] = [.font: Self.titleFont, .foregroundColor: NSColor.labelColor]
+        let detailAttrs: [NSAttributedString.Key: Any] = [.font: Self.titleFont, .foregroundColor: NSColor.secondaryLabelColor,
+                                                          .paragraphStyle: Self.truncMiddle]
         let end = min(rows.count, offset + visibleRows + 1)
         for i in offset..<end {
             let item = rows[i]
             let y = CGFloat(i - offset) * rh
-            let isSel = i == selected
-            if isSel {
-                NSColor.selectedContentBackgroundColor.setFill()
-                NSBezierPath(roundedRect: NSRect(x: 0, y: y + 1, width: bounds.width, height: rh - 2), xRadius: 6, yRadius: 6).fill()
+            // Rider-style selection: muted blue, text keeps its colors.
+            if i == selected {
+                Self.selectionColor.setFill()
+                NSBezierPath(roundedRect: NSRect(x: 0, y: y + 1, width: bounds.width, height: rh - 2), xRadius: 5, yRadius: 5).fill()
             }
             var x: CGFloat = 10
             if let icon = icon(for: item) {
@@ -311,20 +360,59 @@ final class PickerListView: NSView {
                           operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 x += 26
             }
-            let titleColor: NSColor = isSel ? .alternateSelectedControlTextColor : .labelColor
-            let detailColor: NSColor = isSel ? .alternateSelectedControlTextColor.withAlphaComponent(0.75) : .secondaryLabelColor
-            let detailAttrs: [NSAttributedString.Key: Any] = [.font: detailFont, .foregroundColor: detailColor]
-            let detailW = item.detail.isEmpty ? 0 : min((item.detail as NSString).size(withAttributes: detailAttrs).width,
-                                                        bounds.width * 0.55)
-            let titleRect = NSRect(x: x, y: y + (rh - 17) / 2, width: bounds.width - x - detailW - 24, height: 17)
-            (item.title as NSString).draw(with: titleRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                          attributes: [.font: titleFont, .foregroundColor: titleColor, .paragraphStyle: Self.truncMiddle])
-            if detailW > 0 {
-                (item.detail as NSString).draw(with: NSRect(x: bounds.width - detailW - 12, y: y + (rh - 14) / 2, width: detailW, height: 14),
-                                               options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                               attributes: detailAttrs.merging([.paragraphStyle: Self.truncMiddle]) { $1 })
+            let textY = y + (rh - 17) / 2
+            let right = bounds.width - 12
+            let title = item.title as NSString
+            let fullTitleW = ceil(title.size(withAttributes: titleAttrs).width)
+
+            // Detail: inline after the title (files) or right-aligned (everything else).
+            var titleW: CGFloat
+            if item.detailInline {
+                titleW = min(fullTitleW, (right - x) * 0.7)
+                let dx = x + titleW + 8
+                if !item.detail.isEmpty, right - dx > 30 {
+                    (item.detail as NSString).draw(with: NSRect(x: dx, y: textY, width: right - dx, height: 17),
+                                                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                                   attributes: detailAttrs)
+                }
+            } else {
+                let detailW = item.detail.isEmpty ? 0
+                    : min(ceil((item.detail as NSString).size(withAttributes: detailAttrs).width), (right - x) * 0.55)
+                if detailW > 0 {
+                    (item.detail as NSString).draw(with: NSRect(x: right - detailW, y: textY, width: detailW, height: 17),
+                                                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                                   attributes: detailAttrs)
+                }
+                titleW = min(fullTitleW, right - x - detailW - 16)
             }
+
+            // Matched characters: gold rounded background behind the glyphs (only when the title isn't truncated,
+            // so the boxes line up with what is drawn).
+            if !item.highlights.isEmpty, fullTitleW <= titleW + 0.5 {
+                Self.matchBackground.setFill()
+                for r in item.highlights where r.location + r.length <= title.length {
+                    let x0 = x + title.substring(to: r.location).size(withAttributes: titleAttrs).width
+                    let w = title.substring(with: r).size(withAttributes: titleAttrs).width
+                    NSBezierPath(roundedRect: NSRect(x: x0 - 1, y: y + 4, width: w + 2, height: rh - 8),
+                                 xRadius: 3, yRadius: 3).fill()
+                }
+            }
+            title.draw(with: NSRect(x: x, y: textY, width: titleW, height: 17),
+                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                       attributes: titleAttrs.merging([.paragraphStyle: Self.truncMiddle]) { $1 })
         }
+    }
+
+    private static let titleFont = NSFont.systemFont(ofSize: 13)
+    /// Rider's search-match gold (dark: muted gold behind light text; light: soft yellow behind dark text).
+    static let matchBackground = NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.69, green: 0.53, blue: 0.24, alpha: 1)
+            : NSColor(srgbRed: 0.99, green: 0.86, blue: 0.47, alpha: 1)
+    }
+    /// Rider's selected-row blue.
+    static let selectionColor = NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.18, green: 0.26, blue: 0.42, alpha: 1)
+            : NSColor(srgbRed: 0.82, green: 0.88, blue: 0.98, alpha: 1)
     }
 
     private static let truncMiddle: NSParagraphStyle = {
@@ -334,6 +422,15 @@ final class PickerListView: NSView {
     }()
 
     private func icon(for item: PickerItem) -> NSImage? {
+        if let t = item.fileType {
+            let key = "ut:" + t
+            if let cached = iconCache[key] { return cached }
+            let ws = NSWorkspace.shared
+            let img = t == "/" ? ws.icon(for: .folder)
+                : t.isEmpty ? ws.icon(for: .data) : (UTType(filenameExtension: t).map { ws.icon(for: $0) } ?? ws.icon(for: .data))
+            iconCache[key] = img
+            return img
+        }
         if let path = item.iconPath {
             if let cached = iconCache[path] { return cached }
             let img = NSWorkspace.shared.icon(forFile: path)

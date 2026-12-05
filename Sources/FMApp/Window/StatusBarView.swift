@@ -7,8 +7,8 @@ final class StatusBarView: NSView {
     var right = "" { didSet { if right != oldValue { needsDisplay = true } } }
     var mode = "NOR" { didSet { if mode != oldValue { needsDisplay = true } } }
 
-    private let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-    private let pillFont = NSFont.systemFont(ofSize: 10, weight: .bold)
+    private let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+    private let pillFont = NSFont.systemFont(ofSize: 11.5, weight: .bold)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -27,10 +27,10 @@ final class StatusBarView: NSView {
 
         let pillAttrs: [NSAttributedString.Key: Any] = [.font: pillFont, .foregroundColor: NSColor.white]
         let pillSize = (mode as NSString).size(withAttributes: pillAttrs)
-        let pill = NSRect(x: 8, y: (bounds.height - 16) / 2, width: pillSize.width + 12, height: 16)
+        let pill = NSRect(x: 8, y: (bounds.height - 19) / 2, width: pillSize.width + 14, height: 19)
         NSColor.controlAccentColor.setFill()
         NSBezierPath(roundedRect: pill, xRadius: 4, yRadius: 4).fill()
-        (mode as NSString).draw(at: NSPoint(x: pill.minX + 6, y: pill.minY + (16 - pillSize.height) / 2),
+        (mode as NSString).draw(at: NSPoint(x: pill.minX + 7, y: pill.minY + (19 - pillSize.height) / 2),
                                 withAttributes: pillAttrs)
 
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.secondaryLabelColor]

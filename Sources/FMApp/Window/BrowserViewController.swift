@@ -54,9 +54,14 @@ final class BrowserViewController: NSViewController {
 
     /// Tab actions are handled by the window controller (native window tabs).
     var onTabAction: ((Action) -> Void)?
+    /// ⌘S search state (incremental narrowing) and index-update observer.
+    var globalSession: FileIndex.Session?
+    var indexObserver: NSObjectProtocol?
 
     var previewTask: Task<Void, Never>?
     var previewGeneration = 0
+    /// Time of the last uncached preview request; requests closer than this apart are a key-repeat burst.
+    var lastPreviewRequest: CFTimeInterval = 0
     var previewCache: [String: PreviewResult] = [:]
     var previewCacheOrder: [String] = []
 
@@ -109,6 +114,12 @@ final class BrowserViewController: NSViewController {
         }
         for list in [v.parentList, v.currentList, v.preview.dirList] { list.linemode = linemode }
         v.parentList.linemode = .none
+        v.showsFunctionBar = Prefs.showFunctionBar
+        v.functionBar.onCommand = { [weak self] action in
+            guard let self else { return }
+            view.window?.makeFirstResponder(browserView)
+            perform(action)
+        }
         cd(initialPath, history: false)
         if !keymap.errors.isEmpty { showFlash("keymap.toml: " + keymap.errors.joined(separator: "; ")) }
         NotificationCenter.default.addObserver(self, selector: #selector(prefsDidChange), name: Prefs.didChange, object: nil)
@@ -123,6 +134,7 @@ final class BrowserViewController: NSViewController {
             onShowHiddenChange?(options.showHidden)
         }
         if Prefs.linemode != linemode { perform(.linemode(Prefs.linemode)) }
+        browserView.showsFunctionBar = Prefs.showFunctionBar
         refreshGit()
     }
 
@@ -252,6 +264,7 @@ final class BrowserViewController: NSViewController {
         case let .findNext(previous): findNext(previous: previous)
         case .filter: filterPrompt()
         case let .search(content): content ? searchContents() : searchNames(fuzzy: false)
+        case .searchGlobal: searchEverywhere()
         case let .jump(fuzzy): fuzzy ? searchNames(fuzzy: true) : jumpRecent()
         case let .markSet(c): setBookmark(c)
         case let .markJump(c): jumpBookmark(c)
@@ -347,22 +360,32 @@ final class BrowserViewController: NSViewController {
             default: break
             }
         }
+        // Arrows never switch files in the viewer (j/k/n/p do): they scroll documents and pan zoomed images.
         if viewer.isScrollable {
             switch token {
             case "<Up>": viewer.scroll(points: -40); return true
             case "<Down>": viewer.scroll(points: 40); return true
-            case "<PageUp>": viewer.scroll(pages: -1); return true
-            case "<PageDown>": viewer.scroll(pages: 1); return true
+            case "<Left>": viewer.scrollHorizontally(points: -40); return true
+            case "<Right>": viewer.scrollHorizontally(points: 40); return true
+            case "<PageUp>", "<S-Up>": viewer.scroll(pages: -1); return true
+            case "<PageDown>", "<S-Down>": viewer.scroll(pages: 1); return true
             default: break
             }
+        }
+        switch token {
+        case "<Up>": viewer.panImage(dx: 0, dy: -40); return true
+        case "<Down>": viewer.panImage(dx: 0, dy: 40); return true
+        case "<Left>": viewer.panImage(dx: -40, dy: 0); return true
+        case "<Right>": viewer.panImage(dx: 40, dy: 0); return true
+        default: break
         }
         switch token {
         case "<Esc>":
             // First Esc leaves fullscreen, the next one closes the viewer.
             if fastFullScreen != nil || isFullScreen { toggleFastFullScreen() } else { closeViewer() }
         case "q", "<Space>": closeViewer()
-        case "j", "n", "<Down>", "<Right>": stepViewer(1)
-        case "k", "p", "<Up>", "<Left>": stepViewer(-1)
+        case "j", "n": stepViewer(1)
+        case "k", "p": stepViewer(-1)
         case "J": viewer.seek(lines: 5)
         case "K": viewer.seek(lines: -5)
         case "f", "F":
@@ -608,15 +631,30 @@ final class BrowserViewController: NSViewController {
         let generation = previewGeneration
         let maxPixel = pane.maxPixel
         let scale = view.window?.backingScaleFactor ?? 2
+        let textSize = PreviewFont.richSize
+        // Holding ↑/↓: don't start loads for rows flying past; load once the cursor rests (~70 ms).
+        let now = CACurrentMediaTime()
+        let burst = now - lastPreviewRequest < 0.09
+        lastPreviewRequest = now
         previewTask = Task { [weak self] in
-            // Let key-repeat bursts cancel us before doing any I/O.
-            try? await Task.sleep(for: .milliseconds(12))
+            try? await Task.sleep(for: .milliseconds(burst ? 70 : 8))
             if Task.isCancelled { return }
-            let result = await QuickPreview.load(path: path, size: e.size, maxPixel: maxPixel, scale: scale)
+            // All loading/decoding/tokenizing/Markdown rendering runs off the main thread at low priority, so
+            // keyboard navigation never waits on it; the main actor only swaps in the finished result.
+            let result = await Self.loadPreview(path: path, size: e.size, maxPixel: maxPixel, scale: scale, textSize: textSize)
             guard let self, !Task.isCancelled, generation == self.previewGeneration else { return }
             self.cachePreview(key, result)
             self.browserView.preview.show(result)
         }
+    }
+
+    /// QuickPreview.load on a detached utility-priority task, cancelled with the caller.
+    nonisolated static func loadPreview(path: String, size: Int64, maxPixel: Int, scale: CGFloat,
+                                        textSize: CGFloat) async -> PreviewResult {
+        let inner = Task.detached(priority: .utility) {
+            await QuickPreview.load(path: path, size: size, maxPixel: maxPixel, scale: scale, textSize: textSize)
+        }
+        return await withTaskCancellationHandler { await inner.value } onCancel: { inner.cancel() }
     }
 
     func previewKey(_ e: FileEntry) -> String { "\(join(cwd, e.name))|\(e.modified)|\(e.size)" }

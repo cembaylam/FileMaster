@@ -25,6 +25,14 @@ enum KeyToken {
             case .deleteForward: special = "Delete"
             case .f1: special = "F1"
             case .f2: special = "F2"
+            case .f3: special = "F3"
+            case .f4: special = "F4"
+            case .f5: special = "F5"
+            case .f6: special = "F6"
+            case .f7: special = "F7"
+            case .f8: special = "F8"
+            case .f9: special = "F9"
+            case .f10: special = "F10"
             default: return nil
             }
         } else if event.charactersIgnoringModifiers == " " {

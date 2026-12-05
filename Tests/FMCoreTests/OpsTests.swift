@@ -113,6 +113,7 @@ import Testing
         #expect(Action(command: "tab_switch 3") == .tabSwitch(3))
         #expect(Action(command: "paste --force") == .paste(overwrite: true))
         #expect(Action(command: "search rg") == .search(content: true))
+        #expect(Action(command: "search global") == .searchGlobal)
         #expect(Action(command: "visual_mode --unset") == .visual(unset: true))
         // Every default binding parses (KeyBinding init would have crashed otherwise) and `l` only enters.
         let engine = KeyEngine(bindings: DefaultKeymap.manager)

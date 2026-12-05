@@ -195,3 +195,103 @@ The app is now **FileMaster** (bundle id `com.cem.filemaster`). The old name is 
 (`FMCore`, `FMPreview`, `FMApp`, `FMPluginKit`), `fm-bench`, UserDefaults keys `fm.*`, config dir `~/.config/filemaster/`,
 plugin extension `.fmplugin`, debug env `FM_SCRIPT`. Earlier ADRs were updated in place for the names only. The existing
 settings were copied once to the new domain with a shell step (no migration code in the app).
+
+## ADR-022 — Function bar shows the easy keys; `n` is New
+*2026-12-05 · Accepted*
+
+A Far-style command bar sits above the status line (`FunctionBarView`). Its keycaps show the single-key yazi binding
+(`Space` View, `y` Copy, `d` Trash …) because those are easier to reach than F-keys on a Mac keyboard; F1–F10 stay bound
+as aliases and appear in the tooltip. Important commands get a system-color tint. Deviation from yazi: `n` creates a
+file/folder (Cem's choice; `a` still works), so "next find match" moved to `⌃N` (`N` is still previous).
+
+## ADR-023 — Rendered Markdown preview (native, TextKit 1)
+*2026-12-05 · Accepted*
+
+`.md`/`.markdown`/`.mdx`… files preview rendered, not as highlighted source. Parsing is Foundation's
+`AttributedString(markdown:)` (CommonMark + GFM tables/strikethrough); `FMPreview/Markdown/MarkdownRenderer` maps its
+PresentationIntent blocks to fonts, paragraph styles, NSTextBlocks (code blocks, quotes, h1/h2 rules, `---`) and
+NSTextTables. It runs in the preview task (off the main thread), so FMPreview now uses AppKit *types* (NSFont,
+NSParagraphStyle), still no views. The pane shows it in a separate wrapping `NSTextView(usingTextLayoutManager: false)`
+because NSTextBlock/NSTextTable need TextKit 1; code previews keep their TextKit 2 view. Body size is the preview font
+size + 1, and ⌘+/⌘− re-render. Rejected: WKWebView (process spin-up, memory, slow first paint). Images show as alt text.
+
+## ADR-024 — ⌘S is global search via Spotlight
+*2026-12-05 · Superseded by ADR-025*
+
+`⌘S` searches file names across the whole Mac with `mdfind -name` (the Spotlight index answers in milliseconds;
+walking the disk can't). Trade-off: paths Spotlight doesn't index (excluded folders, most hidden/system paths) are not
+found; `s` (recursive walk of the current folder) still covers those. Results are collected (cap 3000), ranked, then shown.
+The toolbar's back/forward buttons were removed at the same time (H/L and ⌘[/⌘] remain).
+
+## ADR-025 — ⌘S "Search Everywhere" uses our own in-memory file index (Rider-style)
+*2026-12-05 · Accepted*
+
+Spotlight (`mdfind`) only does substring matching, costs a process launch per keystroke and can't rank. ⌘S now
+searches `FMCore/Search/FileIndex`: the home folder (minus ~/Library, `node_modules`/`.git`/build folders and hidden
+folders other than `.config` `.ssh` `.claude` …), the cloud folders `~/Library/CloudStorage` (OneDrive, Google Drive,
+Dropbox) and `~/Library/Mobile Documents` (iCloud Drive), /Applications and /System/Applications. Layout is struct-of-arrays
+(name bytes blob, offsets, parent index, a 64-bit character mask, flags, depth), ~375k entries ≈ 15 MB.
+- Build: breadth-first, each level's folders listed in parallel with getattrlistbulk: ~1.8 s for 375k entries. Cached to
+  `~/Library/Caches/com.cem.filemaster/file-index.bin` (loaded at launch), rebuilt in the background at launch and when
+  ⌘S opens if older than 10 min. No FSEvents yet: new files appear after the next rebuild.
+- Match (`Matcher`): tiers exact > prefix (extension-only difference ≈ exact) > substring at a word start > substring >
+  word/camel-hump initials (`fbv` → FunctionBarView, with bounded backtracking) > subsequence; shorter names, tighter
+  matches and shallower paths win within a tier. `a/b/name`: earlier parts must match folder names in order
+  (substring or humps, `fm/docs/ro`), computed by one DP pass over the BFS order.
+- Speed: the char mask rejects most entries; the scan runs on all cores in 8k chunks; typing that extends the query only
+  rescans the previous matches. Measured 0.1–5 ms per keystroke (release, M1 Pro), so there is no debounce.
+- Results show matched characters highlighted (bold amber; underlined on the selected row).
+Trade-off: files outside the indexed roots aren't found (use `s` in that folder).
+
+## ADR-026 — Previews never block the main thread; custom O(visible) text views
+*2026-12-05 · Accepted*
+
+Hovering a 214 KB JSON took ~75 ms on the main thread (NSTextView laying out the whole document, plus a backing layer
+the size of the document), and a large Markdown file ~250 ms (TextKit sizing the whole document).
+- `ScrollingCanvas`: preview text views are the size of the pane and scroll by an offset, drawing only the visible rect
+  (no NSScrollView document view, no giant layer). Overlay scroll indicator while scrolling.
+- `CodeTextView` (text/code/hex): line starts indexed once, a cached CTLine per visible line (syntax colors applied per
+  line via binary search over the tokens), width = longest line × monospaced advance; lines over 2,000 columns are cut.
+  Show < 1 ms, first draw ~4 ms, scrolling < 1 ms (release, M1 Pro).
+- `RichTextView` (Markdown): the TextKit 1 layout (`RichLayout`) is built on a detached utility task at the pane width;
+  the main thread only draws visible glyphs (~1 ms). Re-laid out off-main on width/font changes (old layout stays up).
+- Loading: `QuickPreview.load` runs on a detached **utility** task, cancelled with the request. While ↑/↓ is held
+  (requests < 90 ms apart) the load waits until the cursor rests ~70 ms, so rows flying past start no I/O at all.
+- Fira Code is pre-warmed on a background thread at launch (first CoreText use costs ~20 ms).
+Rule: anything proportional to file size happens off the main thread; the main thread does O(visible) work only.
+
+## ADR-027 — Own player HUD instead of AVPlayerView's controls
+*2026-12-05 · Accepted*
+
+AVPlayerView's floating controls react only to the mouse (keyboard focus stays with BrowserView, so they never
+reappear on ←/→/Space), and their position can't be set. `Player/PlayerHUD` replaces them (`controlsStyle = .none`):
+a dark HUD pill fixed bottom-center (mute + volume, −10 s / play-pause / +10 s, rate button cycling 1→1.25→1.5→2→0.5→0.75,
+elapsed · scrubber · duration). Every player key and mouse movement shows it; it fades out 2.5 s after the last
+interaction while playing and stays while paused or hovered. Its controls refuse first responder, so the keymap keeps working.
+
+## ADR-028 — Viewer arrows scroll the document; office files open in Quick Look
+*2026-12-05 · Accepted*
+
+In the viewer (Space), arrow keys used to step to the next/previous file for anything that wasn't PDF or text. Now they
+never switch files (`j`/`k`/`n`/`p` do): ↑/↓/PgUp/PgDn scroll and ←/→ scroll sideways on documents, and pan a zoomed
+image. Composite documents (xlsx/docx/pptx, Pages/Numbers/Keynote, epub, OpenDocument) and RTF show in a live
+`QLPreviewView` (real sheets/pages) instead of a static thumbnail. Quick Look's content has no scroll API (often a web
+view), so keys deliver a synthesized pixel scroll-wheel event to the view under the preview's center.
+
+## ADR-029 — HTML previews render in a shared WKWebView, JavaScript off
+*2026-12-05 · Accepted*
+
+`.html/.htm/.xhtml/.shtml` preview as rendered pages (pane and viewer) instead of highlighted source. One WKWebView per
+preview pane, created on first use and reused; loading/layout run in WebKit's processes, so the main thread only swaps
+views. `loadFileURL(_, allowingReadAccessTo: <the file's folder>)` so relative CSS/images work. Page JavaScript is
+disabled (`allowsContentJavaScript = false`, non-persistent data store): a downloaded page can't run code or read
+neighbouring files; most documents render fine without it. The app's own `evaluateJavaScript` still works and drives
+key scrolling (`window.scrollBy`) in the viewer; ⌘+/⌘− set `pageZoom`. The view refuses first responder so the keymap
+keeps working. Trade-off: JS-built pages (SPAs) show their static shell.
+
+## ADR-030 — `h` opens Help
+*2026-12-05 · Accepted*
+
+Cem's choice: `h` = Help (shown on the function bar), `~`/`F1` stay as aliases. Deviation from yazi, where `h` is
+"parent directory": that now lives on `←`, `⌫` and `⌘↑` only (`H` is still history back).
+

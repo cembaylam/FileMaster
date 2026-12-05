@@ -210,6 +210,99 @@ extension BrowserViewController {
         }
     }
 
+    // MARK: Global search (⌘S): Rider-style "Search Everywhere" over FileIndex
+
+    static let indexCacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("com.cem.filemaster/file-index.bin")
+    /// Searches run one at a time (the session narrows incrementally), off the main thread.
+    nonisolated static let globalSearchQueue = DispatchQueue(label: "fm.globalSearch", qos: .userInteractive)
+
+    func searchEverywhere() {
+        let picker = browserView.picker
+        searchTask?.cancel()
+        globalSession = nil
+        FileIndex.shared.refreshIfStale(cacheURL: Self.indexCacheURL)
+        picker.present("Search Everywhere", placeholder: "File name · camel humps (fbv) · folder/name", items: [],
+                       onQuery: { [weak self] q in self?.runGlobalSearch(q) },
+                       onClose: { [weak self] in
+                           guard let self else { return }
+                           searchTask?.cancel()
+                           globalSession = nil
+                           if let o = indexObserver { NotificationCenter.default.removeObserver(o) }
+                           indexObserver = nil
+                       }) { [weak self] item in
+            self?.reveal(item.payload)
+        }
+        if let o = indexObserver { NotificationCenter.default.removeObserver(o) }
+        indexObserver = NotificationCenter.default.addObserver(forName: FileIndex.didUpdate, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, picker.isActive else { return }
+                self.runGlobalSearch(picker.field.stringValue)
+            }
+        }
+        picker.isLoading = FileIndex.shared.snapshot == nil
+    }
+
+    func runGlobalSearch(_ query: String) {
+        searchTask?.cancel()
+        let picker = browserView.picker
+        guard let snap = FileIndex.shared.snapshot else {
+            picker.setItems([])
+            picker.isLoading = true // first launch: index still building
+            return
+        }
+        picker.isLoading = false
+        if globalSession?.snapshot !== snap { globalSession = FileIndex.Session(snapshot: snap) }
+        guard let session = globalSession else { return }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { picker.setItems([]); return }
+        searchTask = Task {
+            let (items, total) = await withCheckedContinuation { (cont: CheckedContinuation<([PickerItem], Int), Never>) in
+                Self.globalSearchQueue.async { cont.resume(returning: Self.globalResults(session, q)) }
+            }
+            guard !Task.isCancelled, picker.isActive else { return }
+            picker.setItems(items, total: total)
+        }
+    }
+
+    nonisolated static func globalResults(_ session: FileIndex.Session, _ q: String) -> ([PickerItem], Int) {
+        let s = session.snapshot
+        let (results, total) = FileIndex.search(session, query: q)
+        let nameQuery = Matcher.prepare(String(q.split(separator: "/").last ?? ""))
+        let home = NSHomeDirectory()
+        let items = results.map { r -> PickerItem in
+            let name = s.name(r.index)
+            var parent = s.parentPath(r.index)
+            if parent.hasPrefix(home) { parent = "~" + parent.dropFirst(home.count) }
+            let path = s.path(r.index)
+            let isDir = s.isDirectory(r.index)
+            return PickerItem(title: name, detail: parent, symbol: isDir ? "folder" : "doc", payload: path,
+                              highlights: utf16Ranges(name, Matcher.positions(name, nameQuery)), detailInline: true,
+                              fileType: isDir ? "/" : (name as NSString).pathExtension.lowercased())
+        }
+        return (items, total)
+    }
+
+    /// UTF-8 byte offsets → merged UTF-16 ranges of `s`.
+    nonisolated static func utf16Ranges(_ s: String, _ bytes: [Int]) -> [NSRange] {
+        guard !bytes.isEmpty else { return [] }
+        let wanted = Set(bytes)
+        var ranges: [NSRange] = []
+        var b = 0, u = 0
+        for scalar in s.unicodeScalars {
+            let u8 = UTF8.width(scalar), u16 = UTF16.width(scalar)
+            if wanted.contains(b) {
+                if let last = ranges.last, last.location + last.length == u {
+                    ranges[ranges.count - 1].length += u16
+                } else {
+                    ranges.append(NSRange(location: u, length: u16))
+                }
+            }
+            b += u8; u += u16
+        }
+        return ranges
+    }
+
     // MARK: Frecent jump (z)
 
     func jumpRecent() {

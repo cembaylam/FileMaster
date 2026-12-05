@@ -16,6 +16,26 @@ func measure(_ label: String, runs: Int = 7, _ body: () throws -> Int) rethrows 
 }
 
 var args = Array(CommandLine.arguments.dropFirst())
+// fm-bench --index [query ...]: build the ⌘S FileIndex over the default roots, then time searches.
+if args.first == "--index" {
+    var t0 = DispatchTime.now().uptimeNanoseconds
+    let snap = FileIndex.build(roots: FileIndex.defaultRoots)
+    print(String(format: "index build: %.0f ms, %d entries", Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6, snap.count))
+    let queries = args.count > 1 ? Array(args.dropFirst()) : ["r", "ro", "roa", "road", "roadm", "fbv", "readme", "docs/road", "xyzq"]
+    for warm in [false, true] {
+        let session = FileIndex.Session(snapshot: snap)
+        for q in queries {
+            t0 = DispatchTime.now().uptimeNanoseconds
+            let (res, total) = FileIndex.search(session, query: q)
+            let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
+            if warm {
+                print(String(format: "  %-12@ %7.2f ms  %7d matches  top: %@", q as NSString, ms, total,
+                             res.prefix(3).map { snap.name($0.index) }.joined(separator: ", ") as NSString))
+            }
+        }
+    }
+    exit(0)
+}
 guard let dir = args.first else {
     print("usage: fm-bench <dir> [--make N]")
     exit(2)

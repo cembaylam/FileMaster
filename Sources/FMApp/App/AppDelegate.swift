@@ -1,4 +1,5 @@
 import AppKit
+import FMCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -6,11 +7,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainMenu.install()
+        FileIndex.shared.start(cacheURL: BrowserViewController.indexCacheURL)
+        Self.prewarmFonts()
         openWindow(at: initialPath())
         NSApp.activate()
         #if DEBUG
         ScriptDriver.runIfRequested()
         #endif
+    }
+
+    /// The first CoreText draw with the bundled Fira Code costs ~20 ms (font activation + glyph caches). Pay it on a
+    /// background thread at launch so the first text preview appears instantly.
+    static func prewarmFonts() {
+        let size = PreviewFont.size
+        DispatchQueue.global(qos: .utility).async {
+            guard let ctx = CGContext(data: nil, width: 256, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            let sample = "{}[]()\"'abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 :;,.=+-*/<>_#@!?"
+            for name in ["FiraCode-Regular", "FiraCode-SemiBold"] {
+                guard let f = NSFont(name: name, size: size) else { continue }
+                CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: sample, attributes: [.font: f])), ctx)
+            }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

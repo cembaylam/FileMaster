@@ -1,9 +1,9 @@
 // Renders the app icon (source of truth: this file) into an .iconset and compiles Resources/AppIcon.icns.
 // Usage: swift scripts/make-icon.swift [--preview out.png]
 //
-// Design: Apple macOS icon grid (824pt squircle body on a 1024 canvas). Blue→indigo gradient squircle,
-// a white glass folder whose front shows the app's 1:4:3 three-column layout, a highlighted cursor row in
-// the middle column, and a play triangle in the preview column (built-in viewer/player).
+// Design (flat, Big Sur/Tahoe style): Apple icon grid (824pt squircle on a 1024 canvas). Deep graphite→navy body,
+// a bold two-tone blue folder, and on its front a white chevron with speed lines (fast, keyboard-first
+// navigation) over a faint hint of the 1:4:3 three-column layout.
 
 import CoreGraphics
 import Foundation
@@ -49,89 +49,74 @@ func draw(_ ctx: CGContext) {
     let center = CGPoint(x: canvas / 2, y: canvas / 2)
     let body = squircle(center: center, half: 412)
 
-    // Drop shadow under the body.
+    // Body: soft shadow, deep graphite→navy, faint top light. Flat: no gloss, one gentle gradient.
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 28, color: rgb(0x000000, 0.32))
+    ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 30, color: rgb(0x000000, 0.35))
     ctx.addPath(body)
-    ctx.setFillColor(rgb(0x3B3FD0))
+    ctx.setFillColor(rgb(0x1B2440))
     ctx.fillPath()
     ctx.restoreGState()
-
-    // Background gradient + soft top glow.
-    linear(ctx, body, [rgb(0x6AA2FF), rgb(0x4B6BF5), rgb(0x3A2FBF)], from: CGPoint(x: 512, y: 924), to: CGPoint(x: 512, y: 100))
+    linear(ctx, body, [rgb(0x2C3A63), rgb(0x161D36)], from: CGPoint(x: 512, y: 924), to: CGPoint(x: 512, y: 100))
     ctx.saveGState()
     ctx.addPath(body)
-    ctx.clip()
-    let glow = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                          colors: [rgb(0xFFFFFF, 0.28), rgb(0xFFFFFF, 0)] as CFArray, locations: [0, 1])!
-    ctx.drawRadialGradient(glow, startCenter: CGPoint(x: 512, y: 960), startRadius: 0,
-                           endCenter: CGPoint(x: 512, y: 960), endRadius: 560, options: [])
-    ctx.restoreGState()
-
-    // Hairline inner rim.
-    ctx.saveGState()
-    ctx.addPath(body)
-    ctx.setStrokeColor(rgb(0xFFFFFF, 0.18))
-    ctx.setLineWidth(3)
+    ctx.setStrokeColor(rgb(0xFFFFFF, 0.10))
+    ctx.setLineWidth(4)
     ctx.strokePath()
     ctx.restoreGState()
 
-    // Folder back (with tab).
+    // Folder back with tab: flat mid blue.
     let back = CGMutablePath()
-    back.addPath(rounded(CGRect(x: 222, y: 300, width: 580, height: 400), 46))
-    back.addPath(rounded(CGRect(x: 222, y: 640, width: 236, height: 96), 38))
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -6), blur: 18, color: rgb(0x10125A, 0.25))
+    back.addPath(rounded(CGRect(x: 196, y: 262, width: 632, height: 452), 52))
+    back.addPath(rounded(CGRect(x: 196, y: 650, width: 262, height: 110), 44))
     ctx.addPath(back)
-    ctx.setFillColor(rgb(0xDCE6FF, 0.72))
+    ctx.setFillColor(rgb(0x2F6FEB))
     ctx.fillPath()
-    ctx.restoreGState()
 
-    // Folder front panel.
-    let front = rounded(CGRect(x: 222, y: 236, width: 580, height: 400), 46)
+    // Folder front: brighter blue, a tiny vertical gradient for depth, crisp shadow edge on the back.
+    let front = rounded(CGRect(x: 196, y: 214, width: 632, height: 432), 52)
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 26, color: rgb(0x10125A, 0.35))
+    ctx.setShadow(offset: CGSize(width: 0, height: 10), blur: 22, color: rgb(0x0A1230, 0.35))
     ctx.addPath(front)
-    ctx.setFillColor(rgb(0xFFFFFF))
+    ctx.setFillColor(rgb(0x4B8DFF))
     ctx.fillPath()
     ctx.restoreGState()
-    linear(ctx, front, [rgb(0xFFFFFF), rgb(0xEEF2FF)], from: CGPoint(x: 512, y: 636), to: CGPoint(x: 512, y: 236))
+    linear(ctx, front, [rgb(0x5C9BFF), rgb(0x3E7FF6)], from: CGPoint(x: 512, y: 646), to: CGPoint(x: 512, y: 214))
+    // Top edge highlight of the front.
+    ctx.saveGState()
+    ctx.addPath(front)
+    ctx.clip()
+    ctx.setFillColor(rgb(0xFFFFFF, 0.22))
+    ctx.fill(CGRect(x: 196, y: 640, width: 632, height: 6))
+    ctx.restoreGState()
 
-    // Three columns at 1:4:3 inside the front panel.
-    let inner = CGRect(x: 266, y: 280, width: 492, height: 312)
-    let unit = inner.width / 8
-    let d1 = inner.minX + unit, d2 = inner.minX + unit * 5
-    ctx.setFillColor(rgb(0x3A2FBF, 0.14))
-    for x in [d1, d2] { ctx.fill(CGRect(x: x - 2, y: inner.minY, width: 4, height: inner.height)) }
+    let inner = CGRect(x: 236, y: 254, width: 552, height: 352)
 
-    // List rows (faint) in parent + current columns.
-    let rowH: CGFloat = 18
-    let rowsY: [CGFloat] = [548, 498, 398, 348, 298]
-    ctx.setFillColor(rgb(0x3A2FBF, 0.13))
-    for (i, y) in rowsY.enumerated() {
-        ctx.addPath(rounded(CGRect(x: inner.minX + 12, y: y, width: unit - 26, height: rowH), rowH / 2))
-        let w = (unit * 4 - 40) * [0.82, 0.64, 0.74, 0.56, 0.7][i]
-        ctx.addPath(rounded(CGRect(x: d1 + 20, y: y, width: w, height: rowH), rowH / 2))
+    // Chevron (›) with a motion trail: keyboard-fast navigation. White, round caps.
+    let cy = inner.midY
+    let tip = CGPoint(x: 676, y: cy)
+    let arm: CGFloat = 118
+    let chev = CGMutablePath()
+    chev.move(to: CGPoint(x: tip.x - arm, y: cy + arm))
+    chev.addLine(to: tip)
+    chev.addLine(to: CGPoint(x: tip.x - arm, y: cy - arm))
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -6), blur: 14, color: rgb(0x0A1A5A, 0.28))
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.addPath(chev)
+    ctx.setStrokeColor(rgb(0xFFFFFF))
+    ctx.setLineWidth(66)
+    ctx.strokePath()
+    // Motion trail: three dashes, the middle one longest, fading leftwards.
+    let trail: [(dy: CGFloat, start: CGFloat, alpha: CGFloat)] = [(78, 380, 0.55), (0, 300, 0.9), (-78, 380, 0.55)]
+    for t in trail {
+        ctx.setStrokeColor(t.dy == 0 ? rgb(0xFFC447) : rgb(0xFFFFFF, t.alpha))
+        ctx.setLineWidth(30)
+        ctx.move(to: CGPoint(x: t.start, y: cy + t.dy))
+        ctx.addLine(to: CGPoint(x: 470, y: cy + t.dy))
+        ctx.strokePath()
     }
-    ctx.fillPath()
-
-    // Cursor row (accent) in the current column.
-    let cursor = rounded(CGRect(x: d1 + 14, y: 436, width: unit * 4 - 28, height: 40), 20)
-    linear(ctx, cursor, [rgb(0x5E93FF), rgb(0x3D45D8)], from: CGPoint(x: d1, y: 0), to: CGPoint(x: d2, y: 0))
-
-    // Play triangle in the preview column.
-    let pc = CGPoint(x: (d2 + inner.maxX) / 2 + 4, y: inner.midY)
-    let r: CGFloat = 44
-    let tri = CGMutablePath()
-    tri.move(to: CGPoint(x: pc.x - r * 0.62, y: pc.y + r))
-    tri.addLine(to: CGPoint(x: pc.x + r * 0.95, y: pc.y))
-    tri.addLine(to: CGPoint(x: pc.x - r * 0.62, y: pc.y - r))
-    tri.closeSubpath()
-    let triRounded = tri.copy(strokingWithWidth: 14, lineCap: .round, lineJoin: .round, miterLimit: 1)
-    let triShape = CGMutablePath()
-    triShape.addPath(tri)
-    triShape.addPath(triRounded)
-    linear(ctx, triShape, [rgb(0x5E93FF), rgb(0x3D45D8)], from: CGPoint(x: 0, y: pc.y + r), to: CGPoint(x: 0, y: pc.y - r))
+    ctx.restoreGState()
 }
 
 func render(size: Int) -> CGImage {

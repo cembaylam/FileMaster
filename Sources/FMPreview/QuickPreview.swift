@@ -14,6 +14,10 @@ public struct PreviewImage: @unchecked Sendable {
 public enum PreviewResult: Sendable {
     case image(PreviewImage, caption: String)
     case text(String, truncated: Bool, highlights: [SyntaxToken])
+    /// Rendered Markdown (MarkdownRenderer).
+    case rich(RichText, truncated: Bool)
+    /// HTML page, rendered by the host's web view.
+    case html(URL)
     case hex(String, totalSize: Int64)
     case message(String)
 }
@@ -22,14 +26,18 @@ public enum PreviewResult: Sendable {
 /// image → text → QuickLook thumbnail → hex. Runs on the global executor; checks cancellation between steps.
 public enum QuickPreview {
     public static let maxTextBytes = 256 * 1024
+    public static let htmlExtensions: Set<String> = ["html", "htm", "xhtml", "shtml"]
     static let hexBytes = 4096
 
-    public static func load(path: String, size: Int64, maxPixel: Int, scale: CGFloat) async -> PreviewResult {
+    /// `textSize`: base size for rendered rich text (Markdown).
+    public static func load(path: String, size: Int64, maxPixel: Int, scale: CGFloat,
+                            textSize: CGFloat = 13) async -> PreviewResult {
         if size == 0 { return .message("Empty file") }
         let url = URL(fileURLWithPath: path)
         let type = UTType(filenameExtension: url.pathExtension)
 
         if let type, type.conforms(to: .image), let r = image(url, maxPixel: maxPixel) { return r }
+        if htmlExtensions.contains(url.pathExtension.lowercased()) { return .html(url) }
         if let type, type.conforms(to: .audiovisualContent) {
             return await media(url, type: type, maxPixel: maxPixel, scale: scale)
         }
@@ -39,6 +47,9 @@ public enum QuickPreview {
             return .message(String(cString: strerror(errno)))
         }
         if let text = decodeText(head) {
+            if MarkdownRenderer.extensions.contains(url.pathExtension.lowercased()) {
+                return .rich(MarkdownRenderer.render(text, textSize: textSize), truncated: Int64(head.count) < size)
+            }
             // isNewline, not "\n": a CRLF is one Character and would not split.
             let firstLine = text.prefix(200).split(maxSplits: 1, whereSeparator: \.isNewline).first
             let tokens = SyntaxHighlighter.detect(fileName: url.lastPathComponent, firstLine: firstLine)

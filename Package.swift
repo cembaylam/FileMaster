@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         // No AppKit. Filesystem, model, sorting, keymap engine. Unit-testable headless.
         .target(name: "FMCore"),
-        // Preview loaders (ImageIO, QuickLook thumbnails, text/hex sniffing). No AppKit views.
+        // Preview loaders (ImageIO, QuickLook thumbnails, text/hex sniffing, Markdown → NSAttributedString). No AppKit views.
         .target(name: "FMPreview", dependencies: ["FMCore"]),
         // The AppKit application.
         .executableTarget(name: "FMApp", dependencies: ["FMCore", "FMPreview"]),

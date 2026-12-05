@@ -44,6 +44,7 @@ enum MainMenu {
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
+        edit.addItem(withTitle: "Search Everywhere…", action: #selector(BrowserView.searchEverywhere(_:)), keyEquivalent: "s")
         edit.addItem(withTitle: "Search Names…", action: #selector(BrowserView.searchNames(_:)), keyEquivalent: "f")
         edit.addItem(withTitle: "Search Contents…", action: #selector(BrowserView.searchContents(_:)), keyEquivalent: "f")
             .keyEquivalentModifierMask = [.command, .shift]
@@ -52,6 +53,7 @@ enum MainMenu {
 
         let view = submenu(main, "View")
         view.addItem(withTitle: "Show Hidden Files", action: #selector(BrowserView.toggleHiddenFiles(_:)), keyEquivalent: ".")
+        view.addItem(withTitle: "Show Function Bar", action: #selector(BrowserView.toggleFunctionBar(_:)), keyEquivalent: "")
             .keyEquivalentModifierMask = [.command, .shift]
         view.addItem(.separator())
         // Viewer open: zoom the PDF/image; otherwise the preview text size (BrowserView.zoom).

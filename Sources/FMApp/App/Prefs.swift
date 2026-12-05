@@ -40,6 +40,11 @@ enum Prefs {
         set { d.set(newValue, forKey: "fm.showGitStatus") }
     }
 
+    static var showFunctionBar: Bool {
+        get { d.object(forKey: "fm.showFunctionBar") as? Bool ?? true }
+        set { d.set(newValue, forKey: "fm.showFunctionBar") }
+    }
+
     static var lastFolder: String? {
         get { d.string(forKey: "fm.lastFolder") }
         set { d.set(newValue, forKey: "fm.lastFolder") }

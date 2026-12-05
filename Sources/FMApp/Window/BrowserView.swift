@@ -3,13 +3,14 @@ import AppKit
 /// Root view: lays out parent | current | preview at the configured ratio plus the status bar,
 /// and owns keyboard focus for the window.
 @MainActor
-final class BrowserView: NSView {
+final class BrowserView: NSView, NSMenuItemValidation {
     weak var controller: BrowserViewController?
 
     let parentList = FileListView()
     let currentList = FileListView()
     let preview = PreviewPaneView()
     let status = StatusBarView()
+    let functionBar = FunctionBarView()
     let viewer = ViewerView()
     let prompt = PromptView()
     let picker = PickerView()
@@ -22,13 +23,14 @@ final class BrowserView: NSView {
         didSet {
             guard isImmersive != oldValue else { return }
             status.isHidden = isImmersive
-            needsLayout = true
+            updateFunctionBarVisibility()
         }
     }
 
     func setViewerOpen(_ open: Bool) {
         viewer.isHidden = !open
         for v in [parentList, currentList, preview] as [NSView] { v.isHidden = open }
+        updateFunctionBarVisibility()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
     }
@@ -36,8 +38,19 @@ final class BrowserView: NSView {
     static let defaultRatio: [CGFloat] = [1, 4, 3]
     private static let ratioKey = "fm.columnRatio"
     var ratio: [CGFloat] = BrowserView.defaultRatio { didSet { needsLayout = true } }
-    static let statusHeight: CGFloat = 24
+    static let statusHeight: CGFloat = 28
     static let topInset: CGFloat = 4
+
+    /// Function bar shown? (Prefs; hidden while the viewer is open.)
+    var showsFunctionBar = true { didSet { updateFunctionBarVisibility() } }
+
+    private func updateFunctionBarVisibility() {
+        functionBar.isHidden = !showsFunctionBar || isViewerOpen || isImmersive
+        needsLayout = true
+    }
+
+    /// Height of the chrome under the columns: status line plus the function bar when visible.
+    var bottomHeight: CGFloat { Self.statusHeight + (functionBar.isHidden ? 0 : FunctionBarView.height) }
     private static let minColumnWidth: CGFloat = 80
     private static let dividerHitWidth: CGFloat = 4
     private var draggedDivider: Int?
@@ -48,7 +61,7 @@ final class BrowserView: NSView {
            saved.allSatisfy({ $0 > 0 }) {
             ratio = saved.map { CGFloat($0) }
         }
-        for v in [parentList, currentList, preview, status, viewer, whichKey, prompt, picker] as [NSView] { addSubview(v) }
+        for v in [parentList, currentList, preview, status, functionBar, viewer, whichKey, prompt, picker] as [NSView] { addSubview(v) }
         parentList.isActive = false
         viewer.isHidden = true
         // Overlays hand keyboard focus back when they close.
@@ -75,8 +88,9 @@ final class BrowserView: NSView {
     override func layout() {
         super.layout()
         let b = bounds
-        let sh = Self.statusHeight
-        status.frame = NSRect(x: 0, y: 0, width: b.width, height: sh)
+        status.frame = NSRect(x: 0, y: 0, width: b.width, height: Self.statusHeight)
+        functionBar.frame = NSRect(x: 0, y: Self.statusHeight, width: b.width, height: FunctionBarView.height)
+        let sh = bottomHeight
         let h = b.height - sh - Self.topInset
         if viewer.superview === self { // not while it lives in the fast full-screen window
             viewer.frame = isImmersive ? b : NSRect(x: 0, y: sh, width: b.width, height: b.height - sh)
@@ -104,7 +118,7 @@ final class BrowserView: NSView {
     private var dividerXs: [CGFloat] { [currentList.frame.minX, preview.frame.minX] }
 
     private func divider(at p: NSPoint) -> Int? {
-        guard !isViewerOpen, p.y > Self.statusHeight else { return nil }
+        guard !isViewerOpen, p.y > bottomHeight else { return nil }
         return dividerXs.firstIndex { abs(p.x - $0) <= Self.dividerHitWidth }
     }
 
@@ -117,8 +131,8 @@ final class BrowserView: NSView {
     override func resetCursorRects() {
         guard !isViewerOpen else { return }
         for x in dividerXs {
-            addCursorRect(NSRect(x: x - Self.dividerHitWidth, y: Self.statusHeight,
-                                 width: Self.dividerHitWidth * 2, height: bounds.height - Self.statusHeight),
+            addCursorRect(NSRect(x: x - Self.dividerHitWidth, y: bottomHeight,
+                                 width: Self.dividerHitWidth * 2, height: bounds.height - bottomHeight),
                           cursor: .resizeLeftRight)
         }
     }
@@ -255,6 +269,10 @@ final class BrowserView: NSView {
     @objc func goToFolder(_ sender: Any?) { controller?.perform(.cdPrompt) }
     @objc func searchNames(_ sender: Any?) { controller?.perform(.search(content: false)) }
     @objc func searchContents(_ sender: Any?) { controller?.perform(.search(content: true)) }
+    @objc func searchEverywhere(_ sender: Any?) {
+        if controller?.browserView.isViewerOpen == true { controller?.closeViewer() }
+        controller?.perform(.searchGlobal)
+    }
     @objc func filterItems(_ sender: Any?) { controller?.perform(.filter) }
     @objc func showInfo(_ sender: Any?) { controller?.perform(.info) }
     @objc func showTasks(_ sender: Any?) { controller?.perform(.tasks) }
@@ -264,4 +282,13 @@ final class BrowserView: NSView {
     @objc func newTab(_ sender: Any?) { controller?.perform(.tabNew) }
     @objc func deleteImmediately(_ sender: Any?) { controller?.perform(.remove(permanently: true)) }
     @objc func toggleHiddenFiles(_ sender: Any?) { controller?.perform(.toggleHidden) }
+    @objc func toggleFunctionBar(_ sender: Any?) {
+        Prefs.showFunctionBar.toggle()
+        NotificationCenter.default.post(name: Prefs.didChange, object: nil)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleFunctionBar(_:)) { item.state = Prefs.showFunctionBar ? .on : .off }
+        return true
+    }
 }

@@ -8,7 +8,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSToo
     /// New tab next to this one, at the given folder (AppDelegate owns window controllers).
     var onNewTab: ((String) -> Void)?
 
-    private static let backForwardID = NSToolbarItem.Identifier("fm.backForward")
     private static let hiddenID = NSToolbarItem.Identifier("fm.hidden")
 
     init(path: String) {
@@ -96,7 +95,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSToo
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.backForwardID, .flexibleSpace, Self.hiddenID]
+        [.flexibleSpace, Self.hiddenID]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -106,14 +105,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSToo
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
-        case Self.backForwardID:
-            let group = NSToolbarItemGroup(itemIdentifier: id,
-                                           images: [NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")!,
-                                                    NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")!],
-                                           selectionMode: .momentary, labels: ["Back", "Forward"],
-                                           target: self, action: #selector(backForward(_:)))
-            group.isNavigational = true
-            return group
         case Self.hiddenID:
             // A one-segment selectable group renders as a native toggle (highlighted while on).
             let group = NSToolbarItemGroup(itemIdentifier: id, images: [Self.hiddenSymbol(showing: browser.showsHidden)],
@@ -148,9 +139,5 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSToo
 
     @objc private func toggleHidden(_ sender: NSToolbarItemGroup) {
         browser.perform(.toggleHidden)
-    }
-
-    @objc private func backForward(_ sender: NSToolbarItemGroup) {
-        browser.perform(sender.selectedIndex == 0 ? .back : .forward)
     }
 }

@@ -26,7 +26,7 @@ file, and vim-style keys, with arrow keys and the usual ⌘ shortcuts too.
   - yank/cut/paste (APFS clones), trash or permanent delete, create, rename, symlink, open with…
   - Finder copy/paste works both ways through the pasteboard.
 - **Search and navigation:**
-  - incremental find (`/` `n` `N`) and a live filter (`f`)
+  - incremental find (`/` `⌃N` `N`) and a live filter (`f`)
   - recursive fuzzy name search (`s`) and content search via ripgrep (`S`)
   - frecent-folder jump (`z`), bookmarks (`b<c>` / `'<c>`), history
 - **Tabs** as native macOS window tabs (`t`, `1`–`9`, `[` `]`).
@@ -72,10 +72,10 @@ The project is pure SwiftPM, with no `.xcodeproj`. Open `Package.swift` in Xcode
 | `Tab`, `v`, `⌘A` | select, visual mode, select all |
 | `y` `x` `p` | copy, cut, paste |
 | `d` / `D` | move to Trash / delete permanently |
-| `a` / `r` | create (a trailing `/` makes a folder) / rename |
+| `n` / `r` | create (a trailing `/` makes a folder) / rename |
 | `/` `f` `s` `S` `z` | find, filter, name search, content search, jump |
 | `.` | show/hide hidden files |
-| `~` or `F1` | searchable help for all keys |
+| `h`, `~` or `F1` | searchable help for all keys |
 
 The full list is in [docs/KEYMAP.md](docs/KEYMAP.md).
 

@@ -42,6 +42,9 @@ protocol MediaPlayer: AnyObject {
 
 ## 3. Player controls (player focused)
 
+On-screen controls: `PlayerHUD`, bottom-center. Any key below or a mouse move shows it; it fades 2.5 s after the
+last interaction while playing and stays while paused (ADR-027).
+
 | Key | Action |
 |---|---|
 | `space` | play / pause (non-media: close viewer) |
@@ -50,8 +53,8 @@ protocol MediaPlayer: AnyObject {
 | `↑` / `↓` | volume ±5% |
 | `m` | mute |
 | `,` / `.` | frame step back / forward (paused) |
-| `j`/`n` · `k`/`p` | next / previous file |
-| `↑` / `↓`, `PgUp` / `PgDn` | PDF and text/hex: scroll (40 pt / a page). Images: previous / next file |
+| `j`/`n` · `k`/`p` | next / previous file (arrows never switch files) |
+| `↑` `↓` `←` `→`, `PgUp` / `PgDn` (⇧↑/⇧↓) | documents (PDF, Quick Look office/iWork/epub/RTF, text/hex/Markdown): scroll 40 pt / a page, ←/→ sideways. Images: pan when zoomed |
 | `J` / `K` | PDF next/prev page; scroll text |
 | `[` / `]` | speed −/+ 0.25× ; `=` reset |
 | `a` / `s` | cycle audio / subtitle track |

@@ -15,15 +15,15 @@ final class PromptView: NSVisualEffectView, NSTextFieldDelegate {
     /// Called after the prompt closes either way (BrowserView takes focus back).
     var onEnd: (() -> Void)?
 
-    static let height: CGFloat = 32
+    static let height: CGFloat = 42
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         material = .headerView
         blendingMode = .withinWindow
-        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.font = NSFont(name: "FiraCode-SemiBold", size: 14) ?? .monospacedSystemFont(ofSize: 14, weight: .semibold)
         label.textColor = .secondaryLabelColor
-        field.font = .systemFont(ofSize: 13)
+        field.font = NSFont(name: "FiraCode-Regular", size: 16) ?? .monospacedSystemFont(ofSize: 16, weight: .regular)
         field.focusRingType = .none
         field.bezelStyle = .roundedBezel
         field.delegate = self
@@ -49,9 +49,9 @@ final class PromptView: NSVisualEffectView, NSTextFieldDelegate {
         super.layout()
         separator?.frame = NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
         let lw = ceil(label.intrinsicContentSize.width)
-        label.frame = NSRect(x: 12, y: (bounds.height - 16) / 2, width: lw, height: 16)
-        field.frame = NSRect(x: label.frame.maxX + 8, y: (bounds.height - 22) / 2,
-                             width: bounds.width - label.frame.maxX - 20, height: 22)
+        label.frame = NSRect(x: 12, y: (bounds.height - 20) / 2, width: lw, height: 20)
+        field.frame = NSRect(x: label.frame.maxX + 8, y: (bounds.height - 28) / 2,
+                             width: bounds.width - label.frame.maxX - 20, height: 28)
     }
 
 
