@@ -26,7 +26,7 @@ public enum DefaultKeymap {
         bind(["J"], "seek 5", "Scroll preview down")
         // Selection
         bind(["<Space>", "<F3>"], "view", "Open in built-in viewer / player")
-        bind(["<Tab>"], "toggle", "Toggle selection")
+        bind(["<Tab>", "<C-Space>"], "toggle", "Toggle selection")
         bind(["<C-a>"], "toggle_all --state=on", "Select all")
         bind(["<C-r>"], "toggle_all", "Invert selection")
         bind(["<Esc>"], "escape", "Exit visual / clear selection / filter / find")

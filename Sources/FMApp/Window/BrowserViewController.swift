@@ -216,11 +216,11 @@ final class BrowserViewController: NSViewController {
             browserView.currentList.setSelected(s)
             updateStatus()
         case .escape:
-            // yazi order: visual mode → selection → filter → find.
-            if visual != nil {
+            // Order: visual + selection (one press clears both; `v` exits visual
+            // and keeps the selection) → filter → find.
+            if visual != nil || !selection.isEmpty {
                 visual = nil
                 browserView.status.mode = "NOR"
-            } else if selection[cwd] != nil || !selection.isEmpty {
                 selection.removeAll()
                 browserView.currentList.setSelected([])
             } else if filters[cwd] != nil {

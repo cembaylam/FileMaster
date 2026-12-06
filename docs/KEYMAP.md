@@ -26,11 +26,11 @@ These defaults mirror yazi's keymap (ADR-008). Arrow keys and standard ⌘ short
 | Keys | Action |
 |---|---|
 | `space` | open the built-in viewer/player (ADR-013) |
-| `Tab` | toggle select, then move down |
-| `v` / `V` | visual select / visual unselect mode |
+| `Tab` `⌃Space` | toggle select, then move down (macOS uses `⌃Space` to switch input sources when you have more than one; turn that off in System Settings → Keyboard → Shortcuts → Input Sources) |
+| `v` / `V` | visual select / visual unselect mode (`v` again exits and keeps the selection) |
 | `⌃a` (`⌘A`) | select all |
 | `⌃r` | invert selection |
-| `Esc` | clear selection / cancel mode / close overlay |
+| `Esc` | exit visual mode and clear the selection, then clear filter / find; closes overlays |
 
 ## File operations
 
