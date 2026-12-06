@@ -136,6 +136,8 @@ data-format lexers) instead of tree-sitter or a JS highlighter. **Why:** zero de
 preview only needs approximate, fast coloring. tree-sitter can come later as a plugin for precise highlighting.
 The app icon is drawn by `scripts/make-icon.swift` with CoreGraphics (squircle on Apple's 824/1024 grid, folder
 with the 1:4:3 columns, accent cursor row, and a play glyph), so it stays editable and crisp at every size.
+*Update 2026-12-06:* restyled flat and borderless (Claude-app look): one solid terracotta squircle with a single cream
+folder glyph and a cut-out chevron; no stroke, shadow, gloss or gradient. The glyph stays our own, not Anthropic's mark.
 
 ## ADR-015 — Distribution: DMG, Developer ID + notarization, ad-hoc fallback
 *2026-11-01 · Accepted*

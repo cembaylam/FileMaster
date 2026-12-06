@@ -1,9 +1,9 @@
 // Renders the app icon (source of truth: this file) into an .iconset and compiles Resources/AppIcon.icns.
 // Usage: swift scripts/make-icon.swift [--preview out.png]
 //
-// Design (flat, Big Sur/Tahoe style): Apple icon grid (824pt squircle on a 1024 canvas). Deep graphite→navy body,
-// a bold two-tone blue folder, and on its front a white chevron with speed lines (fast, keyboard-first
-// navigation) over a faint hint of the 1:4:3 three-column layout.
+// Design (flat, borderless, Claude-app style): Apple icon grid (824pt squircle on a 1024 canvas), one solid warm
+// terracotta fill, and a single cream glyph: a folder silhouette with a chevron (fast, keyboard-first navigation)
+// cut out of its front. No stroke, shadow, gloss or gradient.
 
 import CoreGraphics
 import Foundation
@@ -47,76 +47,42 @@ func linear(_ ctx: CGContext, _ path: CGPath, _ colors: [CGColor], from: CGPoint
 
 func draw(_ ctx: CGContext) {
     let center = CGPoint(x: canvas / 2, y: canvas / 2)
-    let body = squircle(center: center, half: 412)
 
-    // Body: soft shadow, deep graphite→navy, faint top light. Flat: no gloss, one gentle gradient.
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 30, color: rgb(0x000000, 0.35))
-    ctx.addPath(body)
-    ctx.setFillColor(rgb(0x1B2440))
-    ctx.fillPath()
-    ctx.restoreGState()
-    linear(ctx, body, [rgb(0x2C3A63), rgb(0x161D36)], from: CGPoint(x: 512, y: 924), to: CGPoint(x: 512, y: 100))
-    ctx.saveGState()
-    ctx.addPath(body)
-    ctx.setStrokeColor(rgb(0xFFFFFF, 0.10))
-    ctx.setLineWidth(4)
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // Folder back with tab: flat mid blue.
-    let back = CGMutablePath()
-    back.addPath(rounded(CGRect(x: 196, y: 262, width: 632, height: 452), 52))
-    back.addPath(rounded(CGRect(x: 196, y: 650, width: 262, height: 110), 44))
-    ctx.addPath(back)
-    ctx.setFillColor(rgb(0x2F6FEB))
+    // Body: one flat terracotta fill, edge to edge of the squircle.
+    ctx.addPath(squircle(center: center, half: 412))
+    ctx.setFillColor(rgb(0xD97757))
     ctx.fillPath()
 
-    // Folder front: brighter blue, a tiny vertical gradient for depth, crisp shadow edge on the back.
-    let front = rounded(CGRect(x: 196, y: 214, width: 632, height: 432), 52)
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: 10), blur: 22, color: rgb(0x0A1230, 0.35))
-    ctx.addPath(front)
-    ctx.setFillColor(rgb(0x4B8DFF))
+    let cream = rgb(0xF5F0E6)
+
+    // Folder silhouette: tab + body as one cream shape.
+    let folder = CGMutablePath()
+    folder.addPath(rounded(CGRect(x: 232, y: 250, width: 560, height: 430), 56))
+    folder.addPath(rounded(CGRect(x: 232, y: 610, width: 236, height: 130), 48))
+    folder.addRect(CGRect(x: 232, y: 600, width: 120, height: 90))  // square joint on the left edge
+    ctx.addPath(folder)
+    ctx.setFillColor(cream)
     ctx.fillPath()
-    ctx.restoreGState()
-    linear(ctx, front, [rgb(0x5C9BFF), rgb(0x3E7FF6)], from: CGPoint(x: 512, y: 646), to: CGPoint(x: 512, y: 214))
-    // Top edge highlight of the front.
-    ctx.saveGState()
-    ctx.addPath(front)
-    ctx.clip()
-    ctx.setFillColor(rgb(0xFFFFFF, 0.22))
-    ctx.fill(CGRect(x: 196, y: 640, width: 632, height: 6))
-    ctx.restoreGState()
 
-    let inner = CGRect(x: 236, y: 254, width: 552, height: 352)
-
-    // Chevron (›) with a motion trail: keyboard-fast navigation. White, round caps.
-    let cy = inner.midY
-    let tip = CGPoint(x: 676, y: cy)
-    let arm: CGFloat = 118
+    // Chevron cut out of the front panel, in the body colour.
+    let cy: CGFloat = 430
+    let tip = CGPoint(x: 600, y: cy)
+    let arm: CGFloat = 96
     let chev = CGMutablePath()
     chev.move(to: CGPoint(x: tip.x - arm, y: cy + arm))
     chev.addLine(to: tip)
     chev.addLine(to: CGPoint(x: tip.x - arm, y: cy - arm))
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -6), blur: 14, color: rgb(0x0A1A5A, 0.28))
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
     ctx.addPath(chev)
-    ctx.setStrokeColor(rgb(0xFFFFFF))
-    ctx.setLineWidth(66)
+    ctx.setStrokeColor(rgb(0xD97757))
+    ctx.setLineWidth(60)
     ctx.strokePath()
-    // Motion trail: three dashes, the middle one longest, fading leftwards.
-    let trail: [(dy: CGFloat, start: CGFloat, alpha: CGFloat)] = [(78, 380, 0.55), (0, 300, 0.9), (-78, 380, 0.55)]
-    for t in trail {
-        ctx.setStrokeColor(t.dy == 0 ? rgb(0xFFC447) : rgb(0xFFFFFF, t.alpha))
-        ctx.setLineWidth(30)
-        ctx.move(to: CGPoint(x: t.start, y: cy + t.dy))
-        ctx.addLine(to: CGPoint(x: 470, y: cy + t.dy))
-        ctx.strokePath()
-    }
-    ctx.restoreGState()
+    // Motion line behind the chevron.
+    ctx.setLineWidth(44)
+    ctx.move(to: CGPoint(x: 352, y: cy))
+    ctx.addLine(to: CGPoint(x: 442, y: cy))
+    ctx.strokePath()
 }
 
 func render(size: Int) -> CGImage {
